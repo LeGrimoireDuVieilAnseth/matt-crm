@@ -1,7 +1,7 @@
 // netlify/functions/mbs-availability.js
 // Renvoie les creneaux disponibles pour la reservation Mybabyshoot.
 // Lecture seule. Appele en cross-origin depuis le site mybabyshoot.
-import { crmStore, loadData, computeAvailability, computeMiniAvailability, remiseNoelActive, SLOTS, OPEN_DAYS } from "../mbs-lib.mjs";
+import { crmStore, loadData, computeAvailability, computeMiniAvailability, remiseNoelActive, SLOTS, OPEN_DAYS, OFFRE_MINI } from "../mbs-lib.mjs";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -20,7 +20,8 @@ export default async (request) => {
     const days = computeAvailability(data);
     /* Les dimanches du mini-shoot de decembre, seulement pendant l'offre de
        Noel : ils ne se melangent pas aux jours habituels. */
-    const mini = (await remiseNoelActive()) ? computeMiniAvailability(data) : [];
+    /* (le mini-shoot est retire depuis le 13/11/2026 : OFFRE_MINI.active vaut false, la liste reste vide) */
+    const mini = (OFFRE_MINI.active && await remiseNoelActive()) ? computeMiniAvailability(data) : [];
     return new Response(JSON.stringify({
       ok: true,
       slots: SLOTS,

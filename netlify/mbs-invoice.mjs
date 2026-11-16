@@ -123,6 +123,10 @@ export function lignesSeance(md = {}){
   const noel = Number(md.noel) || 0;
   if (noel > 0) L.push({ libelle: "Prix de Noël (100 € de moins)", montant: -noel });
 
+  /* Le supplement d'un dimanche de decembre (13/11/2026), deja compte dans le total. */
+  const dimanche = Number(md.dimanche) || 0;
+  if (dimanche > 0) L.push({ libelle: "Supplément dimanche (studio ouvert exceptionnellement en décembre)", montant: dimanche });
+
   const remise = Number(md.remise) || 0;
   if (remise > 0) L.push({
     libelle: md.kind === "surmesure" ? "Remise accordée" : md.coupon ? "Bon ou code de réduction" : "Remise", montant: -remise

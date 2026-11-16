@@ -28,7 +28,7 @@ LE STUDIO
 - Le photographe : Matteo, connu sous le nom "Matt la photo", suivi par plus de 480 000 personnes sur les reseaux. Plus de 1 000 familles photographiees. Note 5,0 sur Google avec plus de 200 avis.
 - Adresse : 16 chemin du Buisset, 69350 La Mulatiere (Lyon). Parking dans la rue adjacente.
 - Telephone : 06 47 76 54 17.
-- Creneaux : du lundi au samedi, a 10h30, 14h30 ou 18h00. Un seul client par creneau et 4 heures entre chaque seance : on ne regarde jamais la montre. Les seances durent en realite entre 1h et 2h30, sans limite de temps.
+- Creneaux : du lundi au samedi, a 10h30, 14h30 ou 18h00. Un seul client par creneau et 4 heures entre chaque seance : on ne regarde jamais la montre. En decembre seulement, les dimanches 6, 13, 20 et 27 sont aussi ouverts aux seances habituelles (Essentielle, Confort, Prestige, pack), aux memes heures, avec un supplement de 50 euros pour le dimanche (regle avec le solde le jour de la seance ; avec un bon cadeau ou un code, il se regle en ligne a la reservation). Les seances durent en realite entre 1h et 2h30, sans limite de temps.
 
 LES SEANCES
 Trois seances, toutes au MEME tarif : grossesse, naissance, bebe.
@@ -190,17 +190,11 @@ On peut offrir une seance a une amie, une soeur, une collegue, meme si elle
 n'attend pas d'enfant (une seance famille par exemple). Le bon est valable
 18 mois et couvre toute la formule, meme utilise apres Noel.
 
-LE MINI-SHOOT SPECIAL NOEL (le dimanche, en decembre seulement)
-Le studio ouvre exceptionnellement les dimanches 6, 13, 20 et 27 decembre
-pour un mini-shoot : 45 minutes, 5 photos retouchees choisies par la
-cliente, 97 euros payes en entier a la reservation. Les photos brutes ne
-sont PAS comprises dans le mini-shoot (c'est la seule exception). Creneaux
-a 10h, 11h, 12h, 14h, 15h, 16h et 17h, au studio. Grossesse, bebe, famille,
-ou naissance : pour un nouveau-ne, 45 minutes c'est tres court, le
-mini-shoot convient pour quelques photos seulement ; pour une vraie seance
-naissance, conseille une formule classique. Il ne se reserve que ces
-dimanches-la et ne se cumule avec aucun code. Il s'offre aussi en
-bon cadeau (97 euros) : le bon est valable 18 mois, en semaine sur les
-creneaux habituels. Sur le site, c'est la carte "Mini-shoot special Noel",
-juste au-dessus de l'Essentielle.
+LES DIMANCHES DE DECEMBRE
+En decembre seulement, le studio ouvre exceptionnellement les dimanches 6, 13, 20
+et 27 decembre, pour toutes les formules (Essentielle, Confort, Prestige, pack),
+aux heures habituelles (10h30, 14h30, 18h00), avec un supplement de 50 euros
+pour une seance ce jour-la, regle avec le solde le jour de la seance. Avec un bon
+cadeau ou un code, ce supplement se regle en ligne a la reservation.
+Il n'y a pas (ou plus) de mini-shoot : ne jamais en proposer.
 `;

@@ -7,18 +7,16 @@ import Stripe from "stripe";
 import {
   crmStore, loadData, pruneLocks, isFree, isValidSlot, creneauMiniValide, miniLibre,
   acompteFor, typeLabelFr, typeConnu, prixSeance, GAMMES_DUO, LOCK_TTL_MS, COUPON_TTL_MS,
-  OFFRE_MINI, REMISE_NOEL, remiseNoelActive, tachePhotosNoel,
-  uid, BRAND, PLACE
+  OFFRE_MINI, REMISE_NOEL, remiseNoelActive, supplementDimanche, uid
 } from "../mbs-lib.mjs";
+import { confirmerReservationBon } from "../mbs-resa-bon.mjs";
 import { prixTirages } from "../mbs-panier.mjs";
 import {
   couponStore, checkCoupon, reasonLabel, discountFor,
-  reserveCoupon, releaseCoupon, consumeCoupon, prettyGift
+  reserveCoupon, releaseCoupon
 } from "../mbs-coupons.mjs";
 import { calculerDeplacement } from "../mbs-deplacement.mjs";
 import { porteFermee, noterEchec, LIMITE_CODES, MESSAGE_TROP_CODES } from "../mbs-garde.mjs";
-import { notifyAll } from "../push-lib.mjs";
-import { sendMail } from "../mbs-mail.mjs";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -34,133 +32,8 @@ function frDate(iso) {
   return p.length === 3 ? p[2] + "/" + p[1] + "/" + p[0] : iso;
 }
 
-/* Bon cadeau couvrant la totalite : il n'y a aucun paiement en ligne, donc pas
-   de webhook Stripe. On enregistre nous-memes la reservation dans le CRM,
-   on brule le bon, on previent Matt et on confirme au client. */
-async function confirmerSansPaiement({ store, lockId, now, md }) {
-  const data = await loadData(store);
-  pruneLocks(data, now);
-
-  const typeLbl = typeLabelFr(md.type);
-  const name = [md.prenom, md.nom].filter(Boolean).join(" ").trim() || "Client Mybabyshoot";
-  const email = (md.email || "").trim();
-  const tel   = (md.tel || "").trim();
-
-  let client = data.clients.find(c =>
-    c.brand === BRAND &&
-    ((email && c.email && c.email.toLowerCase() === email.toLowerCase()) ||
-     (tel && c.tel && c.tel.replace(/\s/g, "") === tel.replace(/\s/g, "")))
-  );
-  if (!client) {
-    client = {
-      id: uid(), brand: BRAND, name, status: "Confirme", type: typeLbl,
-      tel, email, insta: "", source: "Bon cadeau",
-      notes: "", fromSite: true, createdAt: now
-    };
-    data.clients.push(client);
-  } else {
-    client.tel = client.tel || tel;
-    client.email = client.email || email;
-    /* 10/11/2026 : une seance reservee avec un bon cadeau ou un code est une
-       reservation confirmee, comme une reservation payee. On ne redescend
-       pas une fiche plus avancee (seance faite, livree) ; une fiche archivee
-       (ancienne cliente) revient dans la liste. */
-    if (!["Seance faite", "Livre"].includes(client.status)) client.status = "Confirme";
-    /* majServeur : le site a change cette fiche. Studio, ouvert ailleurs, sait
-       alors qu'il doit reprendre ce changement au lieu de l'ecraser. */
-    client.majServeur = now;
-  }
-
-  /* Un code de RESERVATION n'est pas un bon cadeau : la seance a deja ete
-     payee dans le pack. On enregistre la seance, et AUCUNE ligne de
-     paiement : en creer une ferait compter le pack deux fois dans le
-     tableau de bord des ventes. */
-  const estResa = md.kind === "reservation";
-  const detail = estResa
-    ? "Code de réservation " + prettyGift(md.coupon) + (md.formule ? " (" + md.formule + ")" : "") + "."
-    : "Bon cadeau " + prettyGift(md.coupon) + " (-" + md.remise + " €, séance " + md.totalPlein + " €).";
-
-  const miniBon = !estResa && /mini-shoot/i.test(String(md.formule || ""));
-  data.seances.push({
-    id: uid(), clientId: client.id, brand: BRAND, type: typeLbl,
-    date: md.date, time: md.time, place: PLACE, status: "A venir",
-    ...(miniBon ? { duree: 45 } : {}),
-    notes: estResa
-      ? "Seconde séance du pack, déjà réglée. La cliente a choisi son créneau elle-même avec son code. "
-        + detail + " Rien à encaisser."
-      : "Réservation en ligne réglée avec un bon cadeau. "
-        + (miniBon ? "Formule Mini-shoot spécial Noël (45 min, 5 photos retouchées, sans les photos brutes). "
-           : md.formule ? "Formule " + md.formule + ". " : "")
-        + detail + " Rien à encaisser le jour J.",
-    createdAt: now, giftCode: md.coupon
-  });
-  if (!estResa) data.paiements.push({
-    id: uid(), brand: BRAND, clientId: client.id,
-    label: "Séance réglée par bon cadeau",
-    total: String(md.totalPlein), acompte: String(md.totalPlein), statut: "Solde",
-    date: new Date(now).toISOString().slice(0, 10), dueDate: md.date,
-    notes: detail + " Déjà payé par l'acheteur du bon.",
-    giftCode: md.coupon
-  });
-
-  /* Le pack ne bloque qu'un creneau, celui de la grossesse. Quand il est
-     offert, rien ne passe par Stripe : le webhook, qui pose d'habitude ce
-     rappel, n'est jamais appele. Sans ces lignes, la seconde seance ne
-     tiendrait qu'a la memoire de Matt, dans le cas le plus frequent. */
-  if (md.type === "duo") {
-    data.taches = data.taches || [];
-    data.taches.push({
-      id: uid(), done: false,
-      title: "Caler la séance naissance — " + name,
-      dueDate: md.date,
-      priority: "Haute", clientId: client.id,
-      notes: "Pack grossesse + naissance réglé par bon cadeau."
-        + (md.formule ? "\n" + md.formule + "." : "")
-        + "\n\nÀ faire le jour de la séance grossesse : convenir avec elle"
-        + " qu'elle prévienne dès la naissance, pour caler la séance"
-        + " dans les 10 jours qui suivent.",
-      giftCode: md.coupon
-    });
-    /* Un bon de pack achete a Noel porte ses 5 photos imprimees offertes. */
-    if (/photos imprimées/i.test(String(md.formule || ""))) data.taches.push(tachePhotosNoel(name, md.date, client.id, { giftCode: md.coupon }));
-  }
-
-  data.mbsLocks = data.mbsLocks.filter(l => l.id !== lockId);
-  data.t = now;
-  await store.setJSON("data", data);
-
-  // Le bon est brule maintenant : la seance est confirmee.
-  try { await consumeCoupon(couponStore(), md.coupon, "cadeau-" + md.date + "-" + md.time, now); } catch (e) {}
-
-  try {
-    await notifyAll(
-      estResa ? "Seconde séance calée" : "Nouvelle réservation (bon cadeau)",
-      name + " · " + typeLbl + " le " + frDate(md.date) + " à " + md.time + " · rien à encaisser",
-      "/"
-    );
-  } catch (e) {}
-
-  if (email) {
-    const site = md.site || "https://mybabyshoot.fr";
-    const html =
-      "<p>Bonjour " + (md.prenom || "") + " !</p>" +
-      (estResa
-        ? "<p>C'est noté, votre seconde séance est réservée.</p>"
-        : "<p>Tout d'abord, j'espère que ce cadeau vous fait plaisir !</p>") +
-      "<p>Votre réservation est bien confirmée.</p>" +
-      "<ul>" +
-      "<li><b>Séance :</b> " + typeLbl + "</li>" +
-      "<li><b>Date :</b> " + frDate(md.date) + " à " + md.time + "</li>" +
-      "<li><b>Lieu :</b> " + PLACE + "</li>" +
-      // Reglee par un bon cadeau : on ne parle ni de reglement ni de solde,
-      // la personne n'a rien a payer et n'a pas a revoir le code ici.
-      "</ul>" +
-      "<p>Au plaisir de vous rencontrer !</p>" +
-      "<p>Si vous avez des questions, appelez-moi ou échangeons sur WhatsApp au 06 47 76 54 17.</p>" +
-      "<p>Mybabyshoot · <a href=\"" + site + "\">" + site.replace(/^https?:\/\//, "") + "</a></p>";
-    await sendMail({ to: email, subject: "Votre réservation est confirmée · Mybabyshoot", html });
-  }
-}
+/* La reservation reglee par un bon cadeau ou un code (rien a payer en ligne) vit dans mbs-resa-bon.mjs depuis le
+   13/11/2026 : le webhook l'utilise aussi, quand la cliente a regle le supplement d'un dimanche de decembre. */
 
 export default async (request) => {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
@@ -184,7 +57,8 @@ export default async (request) => {
       message: "Type de séance non reconnu. Rechargez la page et recommencez." }, 400);
   }
   if (mini) {
-    if (!(await remiseNoelActive())) {
+    /* retire le 13/11/2026 (OFFRE_MINI.active) : refuse, meme pendant Noel */
+    if (!OFFRE_MINI.active || !(await remiseNoelActive())) {
       return json({ ok: false, error: "formule",
         message: "Le mini-shoot du dimanche n'est plus proposé. Rechargez la page pour voir les formules." }, 400);
     }
@@ -388,6 +262,15 @@ export default async (request) => {
     total = total - remise;
   }
 
+  /* Le SUPPLEMENT DU DIMANCHE (13/11/2026) : 50 euros pour une seance habituelle un dimanche de decembre, jamais
+     pour le mini-shoot. Ajoute APRES le bon ou le code : un bon couvre sa formule, pas le supplement. Il ne change
+     pas l'acompte (calcule sur totalPlein, sans lui) : il se regle avec le solde, le jour J (choix de Matt) ; en
+     3 fois, il est dans le total. Avec un bon ou un code de seconde seance, il ne reste que lui a payer : il se
+     regle en ligne pour confirmer (supplementSeul), et la reservation s'enregistre au retour de Stripe. */
+  const supDimanche = supplementDimanche(date, mini ? "mini" : body.section);
+  total += supDimanche;
+  const supplementSeul = supDimanche > 0 && (couponKind === "reservation" || (couponKind === "cadeau" && !!body.giftOnly));
+
   /* Acompte calcule sur le prix PLEIN (avant remise) : Matt encaisse le meme
      acompte qu'une reservation sans code, c'est le solde du jour J qui baisse.
      Garde-fou : l'acompte ne depasse jamais le total a payer.
@@ -433,7 +316,7 @@ export default async (request) => {
   // Stripe ne sait pas encaisser 0 euro, on confirme donc la reservation ici.
   if (total <= 0) {
     try {
-      await confirmerSansPaiement({
+      await confirmerReservationBon({
         store, lockId, now,
         md: {
           type, date, time, prenom, nom, email, tel, site,
@@ -452,7 +335,8 @@ export default async (request) => {
   // 2) Session Stripe Checkout pour l'acompte.
   try {
     const stripe = new Stripe(secret);
-    const label = (integral ? "Séance " : "Acompte réservation ") + typeLabelFr(type);
+    const label = supplementSeul ? "Supplément dimanche, séance " + typeLabelFr(type).toLowerCase()
+      : (integral ? "Séance " : "Acompte réservation ") + typeLabelFr(type);
 
     /* Les tirages papier commandes des la reservation, sous une forme
        courte : "20x30:2,40x60:1". Les metadonnees Stripe plafonnent a 500
@@ -500,7 +384,7 @@ export default async (request) => {
       // valeur : le prix complet de la seance, pas l'acompte. C'est ce que
       // la vente rapporte vraiment, et c'est la-dessus que Google doit
       // apprendre a optimiser.
-      success_url: site + "/?reservation=ok&valeur=" + total + (integral ? "&integral=1" : "") + "&session_id={CHECKOUT_SESSION_ID}",
+      success_url: site + "/?reservation=ok&valeur=" + total + (integral ? "&integral=1" : "") + (supplementSeul ? "&supplement=1" : "") + "&session_id={CHECKOUT_SESSION_ID}",
       cancel_url: couponKind === "surmesure" && couponCode
         ? site + "/reserver.html?c=" + couponCode + "&annule=1"   // elle retrouve sa page, pas le configurateur
         : site + "/?reservation=annulee",
@@ -535,6 +419,12 @@ export default async (request) => {
         noel: remiseNoel ? String(remiseNoel) : "",
         /* Le pack aux prix de Noel : facture et fiche. */
         noelPack: packNoel ? "1" : "",
+        /* Le supplement du dimanche de decembre (13/11/2026), deja compte dans le total : fiche, facture, solde. */
+        dimanche: supDimanche ? String(supDimanche) : "",
+        /* Bon cadeau ou code de seconde seance un dimanche : seul le supplement passe par Stripe ; le webhook
+           enregistre la reservation comme une reservation avec bon (mbs-resa-bon.mjs). */
+        supplementSeul: supplementSeul ? "1" : "",
+        formule: supplementSeul ? giftFormule.slice(0, 200) : "",
         prenom, nom, email, tel
       }
     });

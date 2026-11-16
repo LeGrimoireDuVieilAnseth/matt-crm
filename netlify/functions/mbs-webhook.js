@@ -4,7 +4,8 @@
 // confirmee dans le CRM (client + seance + paiement, brand "mybabyshoot"),
 // libere le verrou, notifie Matt et envoie l'email de confirmation au client.
 import Stripe from "stripe";
-import { crmStore, loadData, pruneLocks, uid, typeLabelFr, PLACE, BRAND } from "../mbs-lib.mjs";
+import { crmStore, loadData, pruneLocks, uid, typeLabelFr, PLACE, BRAND, dimancheOuvert, quiOccupeDimanche } from "../mbs-lib.mjs";
+import { confirmerReservationBon } from "../mbs-resa-bon.mjs";
 import { marqueDe } from "../marques.mjs";
 import { FORMATION, codePourVente, enregistrerVente, afficherCode } from "../mlp-formation.mjs";
 import { FORMULES_MLP, BRAND_MLP, RAYON_MLP_KM, retouchesTexte, contenuFormule, seanceMybabyshootSur, shootingQuiChevauche } from "../mlp-resa.mjs";
@@ -695,7 +696,8 @@ async function traiterAbandon(session, md) {
   const typeLbl = typeLabelFr(md.type || "grossesse");
   const nomComplet = [prenom, nom].filter(Boolean).join(" ").trim() || "Prospect";
   const ligne = "Réservation commencée le " + new Date(now).toLocaleDateString("fr-FR")
-    + " (" + typeLbl + " le " + frDate(md.date) + " à " + md.time + ", " + (md.total || "?") + " €) mais paiement non finalisé.";
+    + " (" + typeLbl + " le " + frDate(md.date) + " à " + md.time + ", " + (md.total || "?") + " €) mais paiement non finalisé."
+    + (md.supplementSeul === "1" ? " Séance avec bon cadeau ou code, un dimanche de décembre : seul le supplément de " + (md.dimanche || "50") + " € restait à régler." : "");
 
   // fiche existante (meme email ou meme telephone) sinon nouveau prospect
   const dup = (data.clients || []).find(c =>
@@ -847,6 +849,26 @@ export default async (request) => {
   const now = Date.now();
   pruneLocks(data, now);
 
+  /* Bon cadeau ou code de seconde seance un DIMANCHE DE DECEMBRE (13/11/2026) : seul le supplement de 50 euros est
+     passe par Stripe. La reservation s'enregistre comme une reservation avec bon (mbs-resa-bon.mjs, la meme que sans
+     paiement), avec en plus la ligne de paiement et la facture du supplement. */
+  if (md.supplementSeul === "1") {
+    const montant = Number(md.total) || Number(md.dimanche) || 0;
+    const nomC = [md.prenom, md.nom].filter(Boolean).join(" ").trim() || "Client Mybabyshoot";
+    let facture = null;
+    try {
+      const numero = await nextInvoiceNumber(), dateStr = new Date(now).toLocaleDateString("fr-FR");
+      const pdf = await makeFinalInvoicePdf({ number: numero, dateStr, client: { name: nomC, email: md.email || "" },
+        typeLabel: typeLabelFr(md.type), seanceDateFr: frDate(md.date), total: montant, acompte: 0,
+        lignes: [{ libelle: "Supplément dimanche (studio ouvert exceptionnellement en décembre)", montant }] });
+      await saveInvoice({ number: numero, kind: "solde", pdf, client: { name: nomC, email: md.email || "" }, montant, dateStr,
+        detail: "Supplément dimanche, séance " + typeLabelFr(md.type) + " du " + frDate(md.date) + " a " + md.time });
+      facture = { numero, pdf };
+    } catch (e) { /* non bloquant : une facture ratee ne doit pas casser la reservation */ }
+    await confirmerReservationBon({ store, lockId: md.lockId, now, md, supplement: { montant, session: session.id, facture } });
+    return new Response(JSON.stringify({ received: true, booked: true, supplement: true }), { status: 200 });
+  }
+
   const type    = md.type || "grossesse";
   const date    = md.date, time = md.time;
   const acompte = Number(md.acompte) || 0;
@@ -919,7 +941,8 @@ export default async (request) => {
      minutes, la page Stripe reste payable 24 heures : une cliente qui paie
      tard peut tomber sur un creneau deja vendu. On ne refuse pas son
      argent, Stripe l'a pris ; on enregistre et on previent. */
-  const dejaPrise = data.seances.find(x =>
+  /* Un dimanche de decembre, seances habituelles et mini-shoots se partagent la journee : on cherche ce qui CHEVAUCHE. */
+  const dejaPrise = dimancheOuvert(date) ? quiOccupeDimanche(data, date, time, md.gamme === "mini") : data.seances.find(x =>
     x.brand === BRAND && x.date === date && x.time === time && x.status !== "Annulee");
   const autreNom = dejaPrise
     ? ((data.clients.find(c => c.id === dejaPrise.clientId) || {}).name || "une autre cliente")
@@ -938,6 +961,7 @@ export default async (request) => {
       + "Réservation en ligne. " + (duoTexte ? duoTexte + " " : "") + (formuleTexte ? formuleTexte + " " : "")
       + (md.noel ? "Prix de Noël : -" + md.noel + " € déjà déduits. " : "")
       + (md.noelPack ? "Pack aux prix de Noël (100 € de moins par séance). " : "")
+      + (md.dimanche ? "Séance un dimanche de décembre : supplément de " + md.dimanche + " € compris dans le total" + (toutRegle ? ", déjà réglé. " : ", à régler avec le solde. ") : "")
       + "Total séance " + total + " €, "
       + (toutRegle ? "réglée intégralement, rien à encaisser le jour J." : "acompte " + acompte + " € encaissé.")
       + (md.lieuExt ? " SÉANCE EN EXTÉRIEUR à " + md.lieuExt
@@ -958,6 +982,7 @@ export default async (request) => {
     date: new Date(now).toISOString().slice(0, 10), dueDate: date,
     notes: (toutRegle ? "Totalité réglée en ligne via Stripe, rien à encaisser le jour J." : "Réglé en ligne via Stripe.")
       + (md.noel ? " Prix de Noël (-" + md.noel + " €)." : "")
+      + (md.dimanche ? " Supplément dimanche " + md.dimanche + " € compris dans le total." : "")
       + (md.coupon ? (md.kind === "surmesure"
           ? " Prix convenu par lien de réservation : " + md.total + " € au lieu de " + md.totalPlein + " €, acompte " + md.acompte + " €."
           : " Code promo " + prettyCode(md.coupon) + " : -" + md.remise + " € (total plein " + md.totalPlein + " €).") : "")

@@ -3,7 +3,7 @@
 // le code n'est cree qu'au paiement confirme (dans mbs-webhook).
 import Stripe from "stripe";
 import { offreCadeau, styleValide } from "../mbs-coupons.mjs";
-import { typeConnu, REMISE_NOEL, remiseNoelActive, prixPaireDuo } from "../mbs-lib.mjs";
+import { typeConnu, REMISE_NOEL, remiseNoelActive, prixPaireDuo, OFFRE_MINI } from "../mbs-lib.mjs";
 
 const SEANCE_LABEL = {
   grossesse: "Séance photo grossesse",
@@ -37,7 +37,8 @@ export default async (request) => {
   const offre = offreCadeau(body.offre);
   if (!offre) return json({ ok: false, error: "offre" }, 400);
   /* Le bon du mini-shoot ne s'achete que pendant l'offre de Noel. */
-  if (offre.noel && !(await remiseNoelActive()))
+  /* (retire le 13/11/2026 : OFFRE_MINI.active vaut false, le bon ne s'achete plus) */
+  if (offre.noel && (!OFFRE_MINI.active || !(await remiseNoelActive())))
     return json({ ok: false, error: "offre", message: "Le mini-shoot spécial Noël n'est plus proposé." }, 400);
   /* Les 100 euros de Noel valent aussi pour le bon d'une seance unique
      (pas le pack, qui a ses prix de Noel, ni le mini-shoot). Le bon porte le

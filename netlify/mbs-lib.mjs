@@ -9,7 +9,7 @@ export const DATA_KEY   = "data";
 export const BRAND      = "mybabyshoot";
 export const PLACE      = "Studio, 16 chemin du Buisset, 69350 La Mulatière";
 
-// Ouverture : lundi (1) au samedi (6). Dimanche (0) ferme.
+// Ouverture : lundi (1) au samedi (6). Dimanche (0) ferme, sauf les dimanches de decembre (DIMANCHES_DECEMBRE).
 export const OPEN_DAYS = [1, 2, 3, 4, 5, 6];
 // Creneaux fixes proposes chaque jour ouvre.
 export const SLOTS = ["10:30", "14:30", "18:00"];
@@ -104,7 +104,13 @@ export function prixPaireDuo(grossesse, naissance, { noel = false } = {}){
    pendant l'offre, valable 18 mois en semaine : choix de Matt).
    Hors de TARIFS.simple pour ne pas entrer dans le pack ni dans les bons.
    A garder identique a OFFRE_MINI et GAMMES.mini dans app.js. */
+/* RETIRE PAR MATT LE 13/11/2026 (active: false) : « si on vous prend une offre a 390 euros, vous pouvez bien nous la
+   placer un dimanche, vu que vous prenez quelqu'un qui paie beaucoup moins cher ». A la place, les dimanches de
+   decembre s'ouvrent a toutes les formules avec un supplement (DIMANCHES_DECEMBRE). Le mini-shoot ne s'affiche plus,
+   ne se reserve plus et son bon ne s'achete plus (mbs-availability, mbs-checkout, mbs-gift lisent `active`). Le code
+   reste en sommeil : pour le rallumer, active: true ici ET offreMiniActive() dans le js/app.js du site. */
 export const OFFRE_MINI = {
+  active: false,
   id: "mini", nom: "Mini-shoot spécial Noël", prix: 97, retouches: 5, duree: 45,
   dimanches: ["2026-12-06", "2026-12-13", "2026-12-20", "2026-12-27"],
   creneaux: ["10:00", "11:00", "12:00", "14:00", "15:00", "16:00", "17:00"],
@@ -140,24 +146,85 @@ export function creneauMiniValide(date, time, jour = todayISOParis()){
   return OFFRE_MINI.dimanches.includes(String(date || "")) && OFFRE_MINI.creneaux.includes(String(time || ""))
     && date >= addDaysISO(jour, MIN_LEAD_DAYS);
 }
+/* LES DIMANCHES DE DECEMBRE POUR LES SEANCES HABITUELLES (demande de Matt,
+   13/11/2026) : en decembre seulement, les formules Essentielle, Confort et
+   Prestige (et le pack) se reservent aussi le dimanche, aux heures de la
+   semaine (10 h 30, 14 h 30, 18 h), avec un SUPPLEMENT DE 50 euros. Pas pour
+   le mini-shoot, qui a ses propres creneaux ces memes dimanches.
+   Ses choix :
+   - la journee se partage, premier arrive premier servi : une seance
+     habituelle garde ses 4 heures (« rien que pour vous ») face aux
+     mini-shoots, et un mini-shoot bloque la seance habituelle qu'il
+     chevauche (chevauchentDimanche) ;
+   - les 60 euros se reglent avec le solde, le jour J : l'acompte ne change
+     pas (en 3 fois, ils sont dans le total) ;
+   - avec un bon cadeau, un code de seconde seance (pack) : le dimanche est
+     possible, en reglant les 60 euros en ligne pour confirmer.
+   La date de la SEANCE compte (un dimanche de decembre 2026), pas l'habillage
+   de Noel. A garder identique a DIMANCHES_DECEMBRE dans app.js. */
+export const DIMANCHES_DECEMBRE = {
+  dates: ["2026-12-06", "2026-12-13", "2026-12-20", "2026-12-27"],
+  supplement: 50,
+  fenetre: 240   // minutes : le creneau d'une seance habituelle, face a un mini-shoot
+};
+export function dimancheOuvert(date){ return DIMANCHES_DECEMBRE.dates.includes(String(date || "")); }
+/* Le supplement d'une seance : 50 euros un dimanche de decembre, rien sinon, rien pour le mini-shoot. */
+export function supplementDimanche(date, section){ return section !== "mini" && dimancheOuvert(date) ? DIMANCHES_DECEMBRE.supplement : 0; }
+
 /* Le chevauchement tient compte des durees : une seance du mini-shoot dure
    45 minutes, une seance habituelle deux heures (DUREE_SEANCE_MIN). Les
    creneaux du dimanche sont espaces d'une heure : deux mini-shoots qui se
    suivent ne se genent pas. */
 export function dureeDe(s){ return Number(s && s.duree) || DUREE_SEANCE_MIN; }
-export function miniOccupe(data, date, time){
-  const debut = minutesDe(time), fin = debut + OFFRE_MINI.duree;
-  return (data.seances || []).some(s => {
-    if (s.brand !== BRAND || s.date !== date) return false;
-    if (s.status === "Annulee" || s.type === "Indispo") return false;
-    const d = minutesDe(s.time);
-    if (d === null) return true;
-    return d < fin && debut < d + dureeDe(s);
-  });
+/* Les dimanches de decembre, deux reservations se genent-elles ? Chacune :
+   { debut (minutes, null = toute la journee), duree, habituelle (une seance
+   aux heures du site, sans duree propre) }. Face a un mini-shoot, une seance
+   habituelle garde ses 4 heures ; entre deux seances habituelles, la regle
+   de la semaine suffit (sinon 18 h serait pris des que 14 h 30 l'est). */
+export function chevauchentDimanche(a, b){
+  if (a.debut === null || b.debut === null) return true;
+  const la = a.habituelle && !b.habituelle ? DIMANCHES_DECEMBRE.fenetre : a.duree;
+  const lb = b.habituelle && !a.habituelle ? DIMANCHES_DECEMBRE.fenetre : b.duree;
+  return a.debut < b.debut + lb && b.debut < a.debut + la;
 }
+const resaDeSeance = s => ({ debut: minutesDe(s.time), duree: dureeDe(s), habituelle: !Number(s.duree) && SLOTS.includes(String(s.time || "")) });
+const resaDeVerrou = l => SLOTS.includes(String(l.time || ""))
+  ? { debut: minutesDe(l.time), duree: DUREE_SEANCE_MIN, habituelle: true }
+  : { debut: minutesDe(l.time), duree: OFFRE_MINI.duree, habituelle: false };
+/* La seance qui occupe deja cette place un dimanche de decembre (ou null).
+   `mini` : la place demandee est celle d'un mini-shoot (45 min) ; sinon une seance habituelle. */
+export function quiOccupeDimanche(data, date, time, mini){
+  const demande = mini ? { debut: minutesDe(time), duree: OFFRE_MINI.duree, habituelle: false }
+                       : { debut: minutesDe(time), duree: DUREE_SEANCE_MIN, habituelle: true };
+  return (data.seances || []).find(s => s.brand === BRAND && s.date === date && s.status !== "Annulee" && s.type !== "Indispo"
+    && chevauchentDimanche(demande, resaDeSeance(s))) || null;
+}
+/* Un paiement en cours (verrou) qui chevauche cette place, le meme dimanche. */
+function verrouDimanche(data, date, time, mini, now){
+  const demande = mini ? { debut: minutesDe(time), duree: OFFRE_MINI.duree, habituelle: false }
+                       : { debut: minutesDe(time), duree: DUREE_SEANCE_MIN, habituelle: true };
+  return (data.mbsLocks || []).some(l => l.brand !== "matt-la-photo" && l.date === date && Number(l.expiresAt) > now
+    && chevauchentDimanche(demande, resaDeVerrou(l)));
+}
+/* Un blocage de Matt (Indispo) ce dimanche-la : toute la journee, ou une heure du CRM (10 h 30, 14 h 30, 18 h) qui
+   ferme aussi les mini-shoots qu'elle chevauche. */
+function bloqueDimanche(data, date, time, mini){
+  const demande = mini ? { debut: minutesDe(time), duree: OFFRE_MINI.duree, habituelle: false }
+                       : { debut: minutesDe(time), duree: DUREE_SEANCE_MIN, habituelle: true };
+  return (data.seances || []).some(s => s.brand === BRAND && s.type === "Indispo" && s.status !== "Annulee"
+    && (s.dateEnd ? (date >= s.date && date <= s.dateEnd) : date === s.date)
+    && (!s.time || chevauchentDimanche(demande, { debut: minutesDe(s.time), duree: DUREE_SEANCE_MIN, habituelle: SLOTS.includes(String(s.time)) })));
+}
+export function miniOccupe(data, date, time){ return !!quiOccupeDimanche(data, date, time, true); }
 export function miniLibre(data, date, time, now = Date.now()){
   return creneauMiniValide(date, time) && !miniOccupe(data, date, time)
-    && !isLocked(data, date, time, now) && !isBlocked(data, date, time)
+    && !verrouDimanche(data, date, time, true, now) && !bloqueDimanche(data, date, time, true)
+    && !mariageConfirme(data, date);
+}
+/* Une seance habituelle un dimanche de decembre : libre si rien ne la chevauche (seance, mini-shoot, paiement en cours). */
+export function dimancheLibre(data, date, time, now = Date.now()){
+  return dimancheOuvert(date) && SLOTS.includes(String(time || "")) && !quiOccupeDimanche(data, date, time, false)
+    && !verrouDimanche(data, date, time, false, now) && !bloqueDimanche(data, date, time, false)
     && !mariageConfirme(data, date);
 }
 export function computeMiniAvailability(data, now = Date.now()){
@@ -230,7 +297,8 @@ export function addDaysISO(iso, n){
 export function isValidSlot(date, time){
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date || "")) return false;
   if (!SLOTS.includes(time)) return false;
-  if (!OPEN_DAYS.includes(weekdayOf(date))) return false;
+  /* le dimanche est ferme, sauf les dimanches de decembre (DIMANCHES_DECEMBRE) */
+  if (!OPEN_DAYS.includes(weekdayOf(date)) && !dimancheOuvert(date)) return false;
   return true;
 }
 
@@ -337,6 +405,8 @@ export function mariageConfirme(data, date){
 
 // Un creneau est-il libre a la reservation ?
 export function isFree(data, date, time, now = Date.now()){
+  /* un dimanche de decembre se partage avec les mini-shoots : sa propre regle */
+  if (dimancheOuvert(date)) return isValidSlot(date, time) && dimancheLibre(data, date, time, now);
   return isValidSlot(date, time) && !isBooked(data, date, time)
     && !isLocked(data, date, time, now) && !isBlocked(data, date, time)
     && !mariageConfirme(data, date);
@@ -349,9 +419,12 @@ export function computeAvailability(data, now = Date.now()){
   const days = [];
   for (let i = 0; i < HORIZON_DAYS; i++){
     const date = addDaysISO(start, i);
-    if (!OPEN_DAYS.includes(weekdayOf(date))) continue;
+    const dimanche = dimancheOuvert(date);   // un dimanche de decembre, avec son supplement
+    if (!OPEN_DAYS.includes(weekdayOf(date)) && !dimanche) continue;
     if (mariageConfirme(data, date)) continue;   // journee prise par un mariage
-    const slots = SLOTS.filter(t => !isBooked(data, date, t) && !isLocked(data, date, t, now) && !isBlocked(data, date, t));
+    const slots = dimanche
+      ? SLOTS.filter(t => dimancheLibre(data, date, t, now))
+      : SLOTS.filter(t => !isBooked(data, date, t) && !isLocked(data, date, t, now) && !isBlocked(data, date, t));
     if (slots.length) days.push({ date, slots });
   }
   return days;
