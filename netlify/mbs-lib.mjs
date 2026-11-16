@@ -82,8 +82,9 @@ export function prixPaireDuo(grossesse, naissance, { noel = false } = {}){
   const plein = a + b;
   /* Noel 2026 (demande de Matt) : pendant l'offre, le pack passe aux prix de
      Noel, 100 euros de moins sur chaque seance, A LA PLACE de la remise de
-     12,5 % ; et 5 photos imprimees sont offertes, livrees chez elle (une
-     tache le rappelle a Matt). Meme regle dans app.js. */
+     12,5 %. Rien d'autre : les 5 photos imprimees offertes sont retirees
+     (Matt, 16/11/2026 : pas de cadeau en plus sur les packs). Meme regle
+     dans app.js. */
   if (noel) return { plein, prix: plein - 2 * REMISE_NOEL.montant, remise: 2 * REMISE_NOEL.montant, noel: true };
   /* Arrondi au centime avant de descendre a la dizaine : sans lui, un
      produit tombant pile sur une dizaine peut valoir 629,9999999 en
@@ -356,8 +357,11 @@ export function computeAvailability(data, now = Date.now()){
   return days;
 }
 
-/* Le cadeau de Noel du pack : 5 photos imprimees, livrees chez elle. Rien
-   ne le rappelait autrement, et l'adresse n'est pas demandee a la
+/* L'ANCIEN cadeau de Noel du pack : 5 photos imprimees, livrees chez elle.
+   RETIRE le 16/11/2026 (Matt : pas de cadeau en plus sur les packs) : plus
+   aucun pack ni aucun bon ne le promet. Cette tache ne sert plus qu'a un bon
+   deja emis qui le porterait ecrit (« photos imprimees » dans sa formule).
+   Rien ne le rappelait autrement, et l'adresse n'est pas demandee a la
    reservation. Partagee par mbs-checkout (bon de pack) et mbs-webhook. */
 export function tachePhotosNoel(name, date, clientId, extra = {}){
   return {

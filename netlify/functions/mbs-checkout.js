@@ -238,7 +238,7 @@ export default async (request) => {
   /* Un lien a prix convenu (reserver.html) n'envoie pas de formule : elle
      est dans le code, comme pour un bon cadeau. */
   if (!body.giftOnly && !body.surMesure) {
-    /* Le pack aux prix de Noel pendant l'offre (avec ses 5 photos imprimees). */
+    /* Le pack aux prix de Noel pendant l'offre. */
     packNoel = body.section === "duo" && !!body.gammes && await remiseNoelActive();
     const calcule = prixSeance({
       section: body.section, gamme: body.gamme, gammes: body.gammes,
@@ -533,8 +533,7 @@ export default async (request) => {
         /* Les 100 euros de Noel, deja deduits du total, pour la fiche et
            la facture. */
         noel: remiseNoel ? String(remiseNoel) : "",
-        /* Le pack aux prix de Noel : facture, fiche et tache des 5 photos
-           imprimees offertes. */
+        /* Le pack aux prix de Noel : facture et fiche. */
         noelPack: packNoel ? "1" : "",
         prenom, nom, email, tel
       }

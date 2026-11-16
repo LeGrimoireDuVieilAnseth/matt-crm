@@ -181,9 +181,9 @@ Valable pour une seance grossesse, naissance, bebe ou famille. Ce qui compte
 c'est la date de la reservation : reservee avant le 26 decembre, la seance
 peut avoir lieu plus tard (en mars par exemple) au prix de Noel.
 Le pack grossesse + naissance passe aussi aux prix de Noel (100 euros de
-moins sur chaque seance, a la place de sa remise de 12,5 pour cent) ET 5
-photos imprimees sont offertes, livrees chez elle. Par exemple Confort +
-Confort : 580 euros au lieu de 680.
+moins sur chaque seance, a la place de sa remise de 12,5 pour cent). Par
+exemple Confort + Confort : 580 euros au lieu de 680. Il n'y a AUCUN autre
+cadeau avec le pack : pas de photos imprimees offertes.
 Les prix de Noel ne se cumulent pas avec un code promo.
 Les bons cadeaux sont aussi aux prix de Noel : c'est l'idee cadeau de Noel.
 On peut offrir une seance a une amie, une soeur, une collegue, meme si elle

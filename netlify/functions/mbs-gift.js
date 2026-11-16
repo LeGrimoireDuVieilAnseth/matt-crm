@@ -43,8 +43,8 @@ export default async (request) => {
      (pas le pack, qui a ses prix de Noel, ni le mini-shoot). Le bon porte le
      montant paye ; il couvre quand meme toute la formule, meme apres Noel. */
   const remiseNoel = (!offre.duo && !offre.noel && await remiseNoelActive()) ? REMISE_NOEL.montant : 0;
-  /* Le bon d'un pack pendant Noel : les prix de Noel des deux seances, et
-     les 5 photos imprimees offertes inscrites sur le bon. */
+  /* Le bon d'un pack pendant Noel : les prix de Noel des deux seances.
+     Plus de photos imprimees offertes (Matt, 16/11/2026). */
   const paireBon = /^duo-(essentielle|confort|prestige)-(essentielle|confort|prestige)$/.exec(offre.id);
   const packNoel = !!paireBon && await remiseNoelActive();
   const montant = (packNoel ? prixPaireDuo(paireBon[1], paireBon[2], { noel: true }).prix : offre.prix) - remiseNoel;
@@ -63,7 +63,7 @@ export default async (request) => {
   const pour   = String(body.pour || "").trim().slice(0, 60);      // prenom du beneficiaire
   const mot    = String(body.message || "").trim().slice(0, 200);  // petit mot sur le bon
   const style  = styleValide(body.style);                          // habillage choisi
-  const label  = offre.nom + (packNoel ? " + 5 photos imprimées offertes" : "");
+  const label  = offre.nom;
 
   if (!prenom || !email) return json({ ok: false, error: "missing_client" }, 400);
 

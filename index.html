@@ -7831,7 +7831,7 @@ const SITE_MBS="https://www.mybabyshoot.fr";
    et le serveur comptent les prix de Noel ; la fenetre doit annoncer les
    memes, acompte compris. Memes regles que js/app.js (REMISE_NOEL) et
    mbs-lib.mjs : 100 euros de moins par seance, le pack aux prix de Noel A
-   LA PLACE de sa remise, avec 5 photos imprimees offertes. L'offre suit
+   LA PLACE de sa remise (plus de photos imprimees offertes, 16/11/2026). L'offre suit
    l'interrupteur de Noel (mbs-theme) et s'arrete d'elle-meme le 27
    decembre a 0 h, heure de Paris, comme sur le site. */
 const REMISE_NOEL_CRM={ montant:100, fin:Date.UTC(2026,11,26,23,0,0) };
@@ -8012,9 +8012,8 @@ function majLienResa(premier){
     /* Le prix barre, comme sur le site : pour le pack, les deux seances
        prises separement (le site ecrit "au lieu de"). */
     const barre=duo ? prix+2*REMISE_NOEL_CRM.montant : grille;
-    sousTitre="<s>"+barre+" €</s> <b>"+prix+" €</b> (prix de Noël), acompte en ligne de "+acompte+" €, solde le jour de la séance."
-      +(duo?"<br>+ 5 photos imprimées offertes.":"");
-    quoi+=", au prix de Noël de "+prix+" €"+(duo?" avec 5 photos imprimées offertes":"");
+    sousTitre="<s>"+barre+" €</s> <b>"+prix+" €</b> (prix de Noël), acompte en ligne de "+acompte+" €, solde le jour de la séance.";
+    quoi+=", au prix de Noël de "+prix+" €";
   } else sousTitre=prix+" €, acompte en ligne de "+acompte+" €, solde le jour de la séance.";
   document.getElementById("lrResume").innerHTML=`<b>${esc(titre)}</b><br>${sousTitre}
     <div style="font-size:12px;color:var(--ink-3);margin-top:6px;word-break:break-all">${esc(lien)}</div>`;

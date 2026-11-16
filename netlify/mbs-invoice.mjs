@@ -80,7 +80,6 @@ export function lignesSeance(md = {}){
     const p = prixPaireDuo(paire[0], paire[1], { noel: md.noelPack === "1" });
     if (p && p.noel) {
       L.push({ libelle: "Prix de Noël (100 € de moins par séance)", montant: -p.remise });
-      L.push({ libelle: "5 photos imprimées offertes, livrées à domicile", montant: 0 });
     } else if (p && p.remise > 0) L.push({ libelle: "Remise pack 2 séances", montant: -p.remise });
   } else if (md.gamme === OFFRE_MINI.id) {
     L.push({

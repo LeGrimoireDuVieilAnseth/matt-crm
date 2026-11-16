@@ -4,7 +4,7 @@
 // confirmee dans le CRM (client + seance + paiement, brand "mybabyshoot"),
 // libere le verrou, notifie Matt et envoie l'email de confirmation au client.
 import Stripe from "stripe";
-import { crmStore, loadData, pruneLocks, uid, typeLabelFr, PLACE, BRAND, tachePhotosNoel } from "../mbs-lib.mjs";
+import { crmStore, loadData, pruneLocks, uid, typeLabelFr, PLACE, BRAND } from "../mbs-lib.mjs";
 import { marqueDe } from "../marques.mjs";
 import { FORMATION, codePourVente, enregistrerVente, afficherCode } from "../mlp-formation.mjs";
 import { FORMULES_MLP, BRAND_MLP, RAYON_MLP_KM, retouchesTexte, contenuFormule, seanceMybabyshootSur, shootingQuiChevauche } from "../mlp-resa.mjs";
@@ -937,7 +937,7 @@ export default async (request) => {
     notes: (dejaPrise ? "CRÉNEAU EN DOUBLE : " + autreNom + " a déjà ce créneau. À déplacer, l'une ou l'autre. " : "")
       + "Réservation en ligne. " + (duoTexte ? duoTexte + " " : "") + (formuleTexte ? formuleTexte + " " : "")
       + (md.noel ? "Prix de Noël : -" + md.noel + " € déjà déduits. " : "")
-      + (md.noelPack ? "Pack aux prix de Noël (100 € de moins par séance), 5 photos imprimées offertes à livrer. " : "")
+      + (md.noelPack ? "Pack aux prix de Noël (100 € de moins par séance). " : "")
       + "Total séance " + total + " €, "
       + (toutRegle ? "réglée intégralement, rien à encaisser le jour J." : "acompte " + acompte + " € encaissé.")
       + (md.lieuExt ? " SÉANCE EN EXTÉRIEUR à " + md.lieuExt
@@ -1022,8 +1022,6 @@ export default async (request) => {
         + " dans les 10 jours qui suivent.",
       stripeSession: session.id
     });
-    /* Le cadeau de Noel du pack : 5 photos imprimees a envoyer. */
-    if (md.noelPack === "1") data.taches.push(tachePhotosNoel(name, date, client.id, { stripeSession: session.id }));
   }
 
   /* Les tirages payes d avance : "20x30:2,40x60:1". Au moment de reserver
