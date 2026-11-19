@@ -5283,7 +5283,7 @@ async function openGalerie(jeton){
     j=await r.json();
   }catch(e){ j=null; }
   if(!j||!j.ok){ openModal(`<h2>Galerie</h2><div class="empty"><div class="t">Introuvable</div><div class="s">Elle a peut-être été supprimée, ou a expiré.</div></div>`); return; }
-  galOuverte={g:j.galerie,adresse:j.adresse};
+  galOuverte={g:j.galerie,adresse:j.adresse,lrModule:!!(j.lightroom&&j.lightroom.module)};
   dessinerGalerie();
 }
 
@@ -5329,7 +5329,7 @@ function htmlChoixGal(g,t,tour){
         <b style="font-size:14px">${n} photo${n>1?"s":""} à retoucher</b>${paie}</div>
       <div style="font-size:12.5px;color:var(--ink-3);margin-top:3px">${g.quota?comp+" comprise(s) dans la formule"+(plus?", "+plus+" en plus":""):"Prestige : ses cœurs te guident"} · envoyée le ${esc(dateGal(t.at))}</div>
       ${n?vignettesChoixGal(g,t.coeurs,t.notes)+demandesGal(g,t.coeurs,t.notes):""}
-      ${n?`<button class="btn ghost sm wide" onclick="copierNumerosGal(${tour===""?"''":tour})">Copier les numéros</button>`:""}
+      ${n?htmlLightroomGal(g,t,tour):""}
     </div>`;
   /* Les tirages, colis par colis : le sien, puis ceux qu'elle fait
      envoyer a d'autres personnes. Chaque colis a son adresse. */
@@ -5480,6 +5480,129 @@ function dessinerGalerie(){
   if(g.clientId && clientById(g.clientId)) h+=`<button class="btn ghost wide" style="margin-top:18px" onclick="closeModal();openFiche('${esc(g.clientId)}')">Ouvrir la fiche client</button>`;
   h+=`<button class="btn danger wide" style="margin-top:9px" onclick="supprimerGalerieCRM()">Supprimer la galerie</button>`;
   openModal(h);
+}
+
+/* ---------- ENVOYER SUR LIGHTROOM (19/11/2026, comme dans Galpi) ----------
+   Un clic, et le module Lightroom installe sur l'ordinateur de Matt
+   (Reglages > Module Lightroom) propose d'importer SEULEMENT les photos
+   choisies par la cliente. Le serveur note l'envoi sur le choix
+   (t.lr.demandeLe) ; le module le lit a sa prochaine question, puis signale
+   l'import (t.lr.importees). Voir netlify/mbs-lightroom.mjs.
+   Un choix sur les deux seances part en deux imports, un par dossier. */
+const sufTourGal=tour=>tour===""||tour===undefined?"":"-"+tour;
+const partiesLrGal=(g,t)=>{ if(g.formule!=="duo") return ["tout"]; const s=seancesDeGal(g,t.coeurs||[]); return s.length?s:["tout"]; };
+const heureLrGal=ts=>new Date(ts).toLocaleString("fr-FR",{day:"numeric",month:"long",hour:"2-digit",minute:"2-digit"});
+const surTelephoneGal=()=>/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent||"");
+/* Doit rester egal a DUREE_DEMANDE dans netlify/mbs-lightroom.mjs. */
+const LR_DUREE_DEMANDE=7*86400000;
+function etatLightroomGal(g,t){
+  const lr=t.lr||{};
+  if(!lr.demandeLe) return "Seules ces photos entrent dans Lightroom Classic, sur ton ordinateur.";
+  const parts=partiesLrGal(g,t), faites=parts.filter(k=>lr.importees&&lr.importees[k]>=lr.demandeLe);
+  if(faites.length===parts.length) return "✓ Importée dans Lightroom le "+heureLrGal(Math.max(...faites.map(k=>lr.importees[k])))+".";
+  if(faites.length) return "✓ "+faites.map(nomSeanceGal).join(", ")+" : importée dans Lightroom. Il reste "+parts.filter(k=>!faites.includes(k)).map(k=>"la "+nomSeanceGal(k).toLowerCase()).join(", ")+".";
+  if(Date.now()-lr.demandeLe>LR_DUREE_DEMANDE) return "Envoyée le "+heureLrGal(lr.demandeLe)+", jamais importée. Au bout de 7 jours, Lightroom ne la propose plus : renvoie-la.";
+  return "Envoyée sur Lightroom le "+heureLrGal(lr.demandeLe)+" : en attente de Lightroom, sur ton ordinateur.";
+}
+function htmlLightroomGal(g,t,tour){
+  const suf=sufTourGal(tour), arg=tour===""?"''":tour;
+  return `<button class="btn sm wide" id="gLr${suf}" onclick="envoyerLightroomGal(${arg})">${t.lr&&t.lr.demandeLe?"Renvoyer dans Lightroom":"Envoyer sur Lightroom"}</button>
+      <div id="gLrEtat${suf}" style="font-size:12.5px;color:var(--ink-3);line-height:1.5;margin:6px 0 8px">${esc(etatLightroomGal(g,t))}</div>
+      <div id="gLrAide${suf}" style="display:none;font-size:13px;line-height:1.55;margin:0 0 10px;padding:10px 12px;border-radius:10px;background:var(--surface-2)"></div>
+      <button class="btn ghost sm wide" onclick="copierNumerosGal(${arg})">Copier les numéros</button>`;
+}
+/* Depuis l'ordinateur, le lien lightroom:// fait passer Lightroom devant et
+   reveille le module tout de suite (Lien.lua). Dans un cadre cache : si
+   l'ordinateur n'a pas Lightroom, la page du CRM ne bouge pas. Sans effet,
+   rien n'est perdu : le module verifie de lui-meme dans la minute. */
+function reveillerLightroom(){
+  try{
+    const f=document.createElement("iframe");
+    f.style.display="none"; f.setAttribute("aria-hidden","true");
+    f.src="lightroom://fr.mattlaphoto.studio/verifier";
+    document.body.appendChild(f);
+    setTimeout(()=>{ try{ f.remove(); }catch(e){} },4000);
+  }catch(e){}
+}
+async function envoyerLightroomGal(tour){
+  const o=galOuverte, g=o&&o.g, t=g&&choixGal(g,tour); if(!t) return;
+  const suf=sufTourGal(tour), btn=document.getElementById("gLr"+suf), aide=document.getElementById("gLrAide"+suf);
+  if(btn) btn.disabled=true;
+  try{
+    const {j}=await appelGal({action:"lightroom",g:g.jeton,tour:tour===""?undefined:tour});
+    if(!j.ok){ alert("Envoi refusé."); return; }
+    t.lr=Object.assign({},t.lr,{demandeLe:j.demandeLe});
+    o.lrModule=!!j.module;
+    const etat=document.getElementById("gLrEtat"+suf); if(etat) etat.textContent=etatLightroomGal(g,t);
+    if(btn) btn.textContent="Renvoyer dans Lightroom";
+    const deux=partiesLrGal(g,t).length>1?" Deux séances : il te propose deux imports, un par dossier.":"";
+    if(aide){
+      aide.style.display="";
+      aide.innerHTML=!j.module
+        ? `<b>C'est noté, mais le module Lightroom n'est pas encore installé.</b> Installe-le une fois sur l'ordinateur où tu retouches. La sélection l'attendra 7 jours.
+           <button class="btn ghost sm wide" style="margin-top:9px" onclick="closeModal();openReglages();setRegOnglet('lightroom')">Installer le module Lightroom</button>`
+        : surTelephoneGal()
+          ? `<b>C'est envoyé.</b> Sur ton ordinateur, Lightroom Classic te propose l'import : dans la minute s'il est ouvert, sinon à sa prochaine ouverture, pendant 7 jours.${deux}`
+          : `<b>C'est envoyé.</b> Lightroom Classic te propose l'import (si ton navigateur demande à ouvrir Lightroom, accepte). Tu choisis seulement le dossier des photos brutes : seules ces photos y entrent, avec ses demandes de retouche dans la légende.${deux}`;
+    }
+    if(j.module && !surTelephoneGal()) reveillerLightroom();
+  }catch(e){ if(e.message!=="cle") alert("Erreur : "+e.message); }
+  finally{ if(btn) btn.disabled=false; }
+}
+
+/* ---------- Reglages > Module Lightroom ----------
+   L'installateur porte une cle neuve a chaque telechargement (le serveur
+   n'en garde que l'empreinte) : en refaire un debranche l'ancien module. */
+let lrModule=null, lrModuleFait=false;
+async function chargerModuleLightroom(){
+  const etat=document.getElementById("lrModEtat"); if(!etat) return;
+  if(!CLOUD){ etat.textContent="Disponible seulement en ligne."; return; }
+  if(!lrModule) etat.textContent="Chargement...";
+  try{
+    const r=await fetch(GALA_API+"?lightroom=1",{headers:apiHeaders(),cache:"no-store"});
+    if(r.status===401){ handleUnauthorized(); return; }
+    const j=await r.json(); lrModule=j&&j.ok?j:null;
+  }catch(e){ lrModule=null; }
+  dessinerModuleLightroom();
+}
+function dessinerModuleLightroom(){
+  const etat=document.getElementById("lrModEtat"), action=document.getElementById("lrModAction"); if(!etat||!action) return;
+  const relie=!!(lrModule&&lrModule.module);
+  etat.innerHTML=!lrModule?"Impossible de joindre le serveur pour l'instant."
+    : relie?`<span style="color:var(--ok)">✓ Installateur téléchargé le ${esc(heureLrGal(lrModule.le))}.</span>`
+    : "Pas encore installé.";
+  if(!lrModule){ action.innerHTML=""; return; }
+  if(surTelephoneGal()){
+    action.innerHTML=`<div class="card" style="padding:12px 14px;font-size:13.5px;line-height:1.55;background:var(--surface-2)">Le module s'installe <b>sur l'ordinateur où tu retouches</b>, avec Lightroom Classic. Sur cet ordinateur, ouvre Studio, puis Réglages, « Module Lightroom ».</div>`;
+    return;
+  }
+  const etapes=[
+    "Ouvre le fichier <b>Installer-Studio-Lightroom.cmd</b> (en bas de ton navigateur, ou dans Téléchargements). Si le navigateur demande, choisis « Conserver ».",
+    "Si Windows affiche « Windows a protégé votre ordinateur », clique <b>Informations complémentaires</b>, puis <b>Exécuter quand même</b>. Il le fait pour tous les fichiers qu'il ne connaît pas.",
+    "Ferme et rouvre <b>Lightroom Classic</b> : le module Studio se lance tout seul."];
+  action.innerHTML=`<button class="btn wide" id="lrModBtn" onclick="telechargerModuleLightroom()">${relie?"Télécharger à nouveau l'installateur":"Télécharger l'installateur"} (Windows)</button>
+    <div style="font-size:13.5px;line-height:1.55;margin:12px 0 0">${lrModuleFait?"<b style=\"color:var(--ok)\">C'est téléchargé.</b> Plus que ces trois gestes :":"Ensuite, trois gestes :"}</div>
+    <ol style="margin:8px 0 0 18px;padding:0;font-size:13.5px;line-height:1.6">${etapes.map(x=>"<li style=\"margin-bottom:6px\">"+x+"</li>").join("")}</ol>
+    <div style="font-size:12.5px;color:var(--ink-3);line-height:1.55;margin-top:8px">Un seul ordinateur à la fois : télécharger l'installateur à nouveau débranche le module déjà installé, il faut alors relancer l'installateur.</div>`;
+}
+async function telechargerModuleLightroom(){
+  const msg=document.getElementById("lrModMsg"), btn=document.getElementById("lrModBtn");
+  if(lrModule&&lrModule.module && !confirm("Un module est déjà relié à Studio (installateur du "+heureLrGal(lrModule.le)+").\n\nEn télécharger un nouveau le débranche : « Envoyer sur Lightroom » ne marchera plus tant que le nouvel installateur n'aura pas été lancé.\n\nContinuer ?")) return;
+  if(btn) btn.disabled=true;
+  if(msg) msg.textContent="Préparation de l'installateur...";
+  try{
+    const r=await fetch(GALA_API,{method:"POST",headers:apiHeaders(true),body:JSON.stringify({action:"module-lightroom"})});
+    if(r.status===401){ handleUnauthorized(); return; }
+    if(!r.ok){ const j=await r.json().catch(()=>({})); throw new Error((j&&j.message)||"le serveur a refusé ("+r.status+")"); }
+    const blob=await r.blob(), a=document.createElement("a"), adresse=URL.createObjectURL(blob);
+    a.href=adresse; a.download="Installer-Studio-Lightroom.cmd";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(adresse),60000);
+    lrModuleFait=true; lrModule={ok:true,module:true,le:Date.now()};
+    if(msg) msg.textContent="";
+    dessinerModuleLightroom();
+  }catch(e){ if(msg) msg.textContent="Téléchargement impossible : "+e.message+"."; }
+  finally{ const b=document.getElementById("lrModBtn"); if(b) b.disabled=false; }
 }
 
 /* Les numeros a coller dans Lightroom. Un choix sur les deux seances :
@@ -8116,6 +8239,7 @@ function setRegOnglet(g){ regOnglet = g || ""; majRegOnglets(); window.scrollTo(
 function majRegOnglets(){
   renderAvisCard();
   if (regOnglet === "formation") chargerFormation();
+  if (regOnglet === "lightroom") chargerModuleLightroom();
   const menu = document.getElementById("regMenu");
   if (menu) menu.style.display = regOnglet ? "none" : "";
   document.querySelectorAll("#reglagesBody .reg-groupe").forEach(function(d){
@@ -8184,6 +8308,11 @@ function renderReglages(){
         <button class="reg-ligne" onclick="setRegOnglet('avis')">
           <span class="ic"><svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4 6.8 19.1l1-5.8L3.5 9.2l5.9-.9z"/></svg></span>
           <span class="tx"><b>Liens pour laisser un avis</b><span>À envoyer après la séance</span></span>
+          <span class="fl">&rsaquo;</span>
+        </button>
+        <button class="reg-ligne" onclick="setRegOnglet('lightroom')">
+          <span class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><path d="M9 8v4h2.5M14 12V9.5h1.5"/></svg></span>
+          <span class="tx"><b>Module Lightroom</b><span>Envoyer dans Lightroom les photos choisies par une cliente</span></span>
           <span class="fl">&rsaquo;</span>
         </button>
       <div class="reg-fam">L'application</div>
@@ -8391,6 +8520,24 @@ function renderReglages(){
           <button class="btn" style="flex:1" onclick="setAccueil(true)">Le fil</button>
         </div>
         <div id="accueilEtat" style="font-size:12.5px;color:var(--ink-3);margin-top:9px"></div>
+      </div>
+    </div>
+
+    <div class="reg-groupe" data-g="lightroom">
+      <button class="reg-retour" onclick="setRegOnglet('')"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg> Tous les réglages</button>
+      <div class="reg-titre">Module Lightroom</div>
+      <div class="card" style="padding:16px">
+        <div style="font-size:13.5px;color:var(--ink-2);line-height:1.6">
+          Pour faire entrer dans <b>Lightroom Classic</b> seulement les photos choisies par une cliente, sans les chercher une par une.
+          <ol style="margin:10px 0 0 18px;padding:0">
+            <li style="margin-bottom:5px">Tu installes le module <b>une seule fois</b>, sur l'ordinateur où tu retouches.</li>
+            <li style="margin-bottom:5px">Dans la galerie d'une cliente, tu touches <b>« Envoyer sur Lightroom »</b>, depuis ton téléphone ou ton ordinateur.</li>
+            <li>Lightroom te propose l'import. Tu montres le dossier des photos brutes : seules les photos choisies entrent, avec ses demandes de retouche dans la légende.</li>
+          </ol>
+        </div>
+        <div id="lrModEtat" style="font-size:13.5px;font-weight:700;margin:14px 0 10px"></div>
+        <div id="lrModAction"></div>
+        <div id="lrModMsg" style="font-size:12.5px;color:var(--ink-3);margin-top:9px;line-height:1.55"></div>
       </div>
     </div>
 

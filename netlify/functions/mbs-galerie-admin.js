@@ -14,6 +14,9 @@
 //   POST {action:"retouches", g, lien, prevenir, tour} : le lien des photos retouchees
 //   POST {action:"couverture", g, id, seance}      : la photo de bienvenue (d'une seance)
 //   POST {action:"supprimer", g}
+//   GET  ?lightroom=1                              : le module Lightroom est-il relie ?
+//   POST {action:"module-lightroom"}               : l'installateur du module, avec une cle neuve
+//   POST {action:"lightroom", g, tour}             : envoyer un choix de la cliente sur Lightroom
 //
 // Les images arrivent DEJA allegees par le navigateur de Matt. Ici on ne
 // fait que les ranger, en refusant ce qui est trop lourd pour etre un
@@ -26,6 +29,8 @@ import { crmStore, loadData } from "../mbs-lib.mjs";
 import { sendMail } from "../mbs-mail.mjs";
 import { cleCRM, statutRefus, MESSAGE_TROP_CRM } from "../mbs-garde.mjs";
 import { marqueDe, MARQUES_GALERIE } from "../marques.mjs";
+import { randomBytes } from "node:crypto";
+import { lireEtat, nouvelleCle, demander, installateurWindows, NOM_INSTALLATEUR } from "../mbs-lightroom.mjs";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -118,9 +123,15 @@ export default async (request) => {
          decide, comme dans le mail des retouches. */
       return json({ ok: true, galeries: idx.map(x => ({ ...x, adresse: adresseGalerie(x.jeton, x.marque) })) });
     }
+    /* Le module Lightroom : deja relie (une cle existe), et depuis quand. */
+    if (url.searchParams.get("lightroom")) {
+      const etat = await lireEtat(store);
+      return json({ ok: true, module: !!etat.hash, le: etat.le || 0 });
+    }
     const g = await lireGalerie(store, normaliserJeton(url.searchParams.get("g")));
     if (!g) return json({ ok: false, error: "introuvable" }, 404);
-    return json({ ok: true, galerie: g, adresse: adresseGalerie(g.jeton, g.marque) });
+    const etatLr = await lireEtat(store);
+    return json({ ok: true, galerie: g, adresse: adresseGalerie(g.jeton, g.marque), lightroom: { module: !!etatLr.hash } });
   }
   if (request.method !== "POST") return json({ ok: false, error: "methode" }, 405);
 
@@ -152,8 +163,33 @@ export default async (request) => {
                   adresse: adresseGalerie(r.galerie.jeton, r.galerie.marque) });
   }
 
+  /* ---------- le module Lightroom ----------
+     Une cle tiree au hasard, dont on ne garde que l'empreinte, glissee dans
+     l'installateur que Matt telecharge (voir mbs-lightroom.mjs). L'ancienne
+     cle ne sert plus : un seul ordinateur a la fois. Le module rappellera
+     le CRM a l'adresse d'ou vient cette demande. */
+  if (corps.action === "module-lightroom") {
+    const cle = randomBytes(24).toString("hex");
+    if (!(await nouvelleCle(store, cle))) return json({ ok: false, error: "cle" }, 500);
+    const adresse = (process.env.URL || url.origin).replace(/\/$/, "");
+    return new Response(installateurWindows(cle, adresse), { status: 200, headers: { ...cors,
+      "Content-Type": "application/octet-stream", "Cache-Control": "no-store",
+      "Content-Disposition": 'attachment; filename="' + NOM_INSTALLATEUR + '"' } });
+  }
+
   const g = await lireGalerie(store, normaliserJeton(corps.g));
   if (!g) return json({ ok: false, error: "introuvable" }, 404);
+
+  /* ---------- envoyer sur Lightroom ----------
+     Le choix en cours, ou un choix precedent (tour, comme pour les
+     retouches). Le module, ouvert dans Lightroom, le recevra a sa
+     prochaine question. */
+  if (corps.action === "lightroom") {
+    const tour = corps.tour === undefined || corps.tour === null || corps.tour === "" ? null : Number(corps.tour);
+    const r = await demander(store, g, tour);
+    if (r.erreur) return json({ ok: false, error: r.erreur }, 400);
+    return json({ ok: true, demandeLe: r.demandeLe, module: r.module });
+  }
 
   /* ---------- images ----------
      Envoyees par petits paquets, et l'une apres l'autre : la liste des
