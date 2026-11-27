@@ -249,12 +249,40 @@ export function etatSolde(lien, data) {
     ? data.paiements.find(x => x && x.id === lien.paiementId) : null;
   if (!p) {
     const total = centimes(garde.total), regle = centimes(garde.regle);
-    return { trouve: false, total, regle, reste: Math.max(0, centimes(total - regle)), dejaRegle: false };
+    return { trouve: false, total, regle, reste: Math.max(0, centimes(total - regle)), dejaRegle: false,
+             origine: centimes(garde.origine) > 0 ? centimes(garde.origine) : total };
   }
   const total = centimes(p.total);
   const regle = p.statut === "Solde" ? total : Math.min(total, centimes(p.acompte));
   const reste = Math.max(0, centimes(total - regle));
-  return { trouve: true, total, regle, reste, dejaRegle: reste <= 0 };
+  return { trouve: true, total, regle, reste, dejaRegle: reste <= 0, origine: prixOrigine(p) };
+}
+
+/* LE MONTANT AU CHOIX (27/11/2026, Matt : "il m'arrive de faire des
+   ristournes"). En creant le lien, Matt peut demander un autre montant que
+   ce qui reste. On ne pose pas un montant a part sur le lien : c'est le
+   TOTAL du paiement qui change (deja regle + montant choisi), et le lien
+   continue de relire le CRM. Une seule verite, la fiche et la page disent
+   la meme chose, et le solde encaisse au studio suit le meme chiffre.
+   Le paiement garde la trace : totalAjuste = { de, a, le }, "de" etant le
+   prix d'avant la premiere retouche. Si Matt retape ensuite le total a la
+   main, la trace ne colle plus et on l'oublie. */
+export function prixOrigine(p) {
+  const total = centimes(p && p.total);
+  const aj = p && p.totalAjuste;
+  if (aj && Math.abs(centimes(aj.a) - total) < 0.005 && centimes(aj.de) > 0) return centimes(aj.de);
+  return total;
+}
+/* Les lignes d'une facture finale quand le prix a ete retouche : le tarif,
+   puis la remise (ou le supplement). null quand rien n'a bouge. */
+export function lignesAjustement(origine, total) {
+  const o = centimes(origine), t = centimes(total);
+  if (!(o > 0) || Math.abs(o - t) < 0.005) return null;
+  return [
+    { libelle: "Tarif de la séance", montant: o },
+    o > t ? { libelle: "Remise accordée", montant: -centimes(o - t) }
+          : { libelle: "Supplément", montant: centimes(t - o) },
+  ];
 }
 
 /* Le panier presente a Stripe : une seule ligne, le reste a regler. */
@@ -277,7 +305,10 @@ function vueSolde(l, etat) {
   return {
     code: l.code, prenom: l.prenom || "", statut: l.statut, type: "solde",
     argument: l.argument || "",
+    /* origine : le prix d'avant une ristourne (egal au total sinon). La
+       page en tire sa ligne "Remise". */
     solde: { seance, total: e.total, regle: e.regle, reste: e.reste,
+             origine: e.origine > 0 ? e.origine : e.total,
              dejaRegle: !!e.dejaRegle, troisFois: proposer3x },
     options: [], extras: normaliserExtras(null), grille: null, seuil3x: SOLDE_SEUIL_3X,
     /* Pour une page restee ouverte ou gardee en cache, qui ne connait pas
@@ -288,10 +319,11 @@ function vueSolde(l, etat) {
 
 export async function creerLienSolde(store, { clientId, paiementId, prenom, nom, email,
                                               seance, seanceType = "", seanceDate = "",
-                                              total, regle, argument = "", now = Date.now() }) {
+                                              total, regle, origine = 0, argument = "", now = Date.now() }) {
   const t = centimes(total), r = Math.max(0, centimes(regle));
   const reste = centimes(t - r);
   if (!paiementId || !(reste >= LIEN_MIN) || reste > LIEN_MAX) return null;
+  const o = centimes(origine) > 0 ? centimes(origine) : t;
 
   const code = await codeLibre(store);
   if (!code) return null;
@@ -304,7 +336,7 @@ export async function creerLienSolde(store, { clientId, paiementId, prenom, nom,
     nom: String(nom || "").slice(0, 80),
     email: String(email || "").slice(0, 120),
     solde: { seance: texteSeance, type: String(seanceType || "").slice(0, 60),
-             date: String(seanceDate || "").slice(0, 10), total: t, regle: r },
+             date: String(seanceDate || "").slice(0, 10), total: t, regle: r, origine: o },
     options: [], extras: normaliserExtras(null),
     montant: reste, libelle: "Solde · " + texteSeance,
     argument: String(argument || "").trim().slice(0, 1400), gains: [],

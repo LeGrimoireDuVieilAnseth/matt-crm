@@ -119,15 +119,38 @@ export default async (request) => {
       const n = parseFloat(String(v == null ? "" : v).replace(/\s/g, "").replace(",", "."));
       return Number.isFinite(n) ? n : 0;
     };
-    const total = nombre(corps.total), regle = Math.max(0, nombre(corps.regle));
-    const reste = Math.round((total - regle) * 100) / 100;
-    if (!(total > 0) || !(reste > 0)) {
+    const arrondi = (n) => Math.round(n * 100) / 100;
+    const totalAvant = nombre(corps.total), regle = Math.max(0, nombre(corps.regle));
+    const resteAvant = arrondi(totalAvant - regle);
+    if (!(totalAvant > 0) || !(resteAvant > 0)) {
       return json({ ok: false, erreur: "rien",
         message: "Il ne reste rien à régler sur ce paiement." }, 400);
     }
-    if (reste < LIEN_MIN || reste > LIEN_MAX) {
+    /* Le montant au choix (ristourne, ou supplement) : Matt demande autre
+       chose que ce qui reste. C'est le total du paiement qui change, voir
+       prixOrigine dans mbs-liens.mjs. Sans montant, rien ne bouge. */
+    const voulu = (corps.montant == null || String(corps.montant).trim() === "") ? resteAvant : arrondi(nombre(corps.montant));
+    const change = Math.abs(voulu - resteAvant) > 0.005;
+    const reste = change ? voulu : resteAvant;
+    if (!(reste >= LIEN_MIN) || reste > LIEN_MAX) {
       return json({ ok: false, erreur: "montant",
-        message: `Le reste à régler doit être entre ${LIEN_MIN} et ${LIEN_MAX} euros.` }, 400);
+        message: `Le montant à régler doit être entre ${LIEN_MIN} et ${LIEN_MAX} euros.` }, 400);
+    }
+    const total = change ? arrondi(regle + voulu) : totalAvant;
+    /* Le prix d'avant toute retouche : celui que le CRM connait, sinon le
+       total qu'on s'apprete a changer. */
+    const origine = nombre(corps.origine) > 0 ? arrondi(nombre(corps.origine)) : totalAvant;
+    let ajustement = null;
+    if (change) {
+      const now = Date.now();
+      const jourFr = new Date(now).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" });
+      const ecart = arrondi(Math.abs(totalAvant - total));
+      const ligne = total < totalAvant
+        ? "Ristourne de " + enEuros(ecart) + " accordée le " + jourFr + " : total ramené de "
+          + enEuros(totalAvant) + " à " + enEuros(total) + " (lien de solde)."
+        : "Supplément de " + enEuros(ecart) + " ajouté le " + jourFr + " : total porté de "
+          + enEuros(totalAvant) + " à " + enEuros(total) + " (lien de solde).";
+      ajustement = { total: String(total), ligne, totalAjuste: { de: origine, a: total, le: now }, majServeur: 0 };
     }
     /* "Séance photo grossesse du 12/12/2026" : le type vient du CRM, il est
        remis en forme ici comme sur les factures. */
@@ -136,10 +159,34 @@ export default async (request) => {
     const seance = libelleSeance(type) + (date ? " du " + date.split("-").reverse().join("/") : "");
     const lien = await creerLienSolde(store, {
       clientId: corps.clientId, paiementId, prenom: corps.prenom, nom: corps.nom, email: corps.email,
-      seance, seanceType: type, seanceDate: date, total, regle, argument: corps.argument,
+      seance, seanceType: type, seanceDate: date, total, regle, origine, argument: corps.argument,
     });
     if (!lien) return json({ ok: false, erreur: "code" }, 500);
-    return json({ ok: true, lien: vuePublique(lien), url: adresseDuLien(lien.code) });
+    /* Le lien existe : le nouveau total s'ecrit aussi dans la copie du
+       serveur, avec majServeur. Un autre appareil reste ouvert sur l'ancien
+       total le reprendra au lieu de l'ecraser (reprendrePaiementServeur,
+       dans le CRM). Les donnees sont relues juste avant, pour ne rien
+       perdre de ce qui serait arrive entre-temps. Si le serveur ne connait
+       pas encore ce paiement, le CRM l'enverra avec le reste. */
+    if (ajustement) {
+      try {
+        const cstore = crmStore();
+        const frais = await loadData(cstore);
+        const pf = (frais.paiements || []).find(x => x && x.id === paiementId);
+        if (pf) {
+          pf.total = ajustement.total;
+          pf.notes = (pf.notes ? pf.notes + "\n" : "") + ajustement.ligne;
+          pf.totalAjuste = ajustement.totalAjuste;
+          pf.majServeur = ajustement.totalAjuste.le;
+          frais.t = ajustement.totalAjuste.le;
+          await cstore.setJSON("data", frais);
+          ajustement.majServeur = ajustement.totalAjuste.le;
+        }
+      } catch (e) {}
+    }
+    /* paiement : ce que le CRM doit reporter sur sa propre copie (rien si
+       le montant n'a pas ete change). */
+    return json({ ok: true, lien: vuePublique(lien), url: adresseDuLien(lien.code), paiement: ajustement });
   }
 
   /* ---------- annuler ---------- */
@@ -187,11 +234,15 @@ export default async (request) => {
           message: "Cette séance est déjà réglée en entier : le lien n'a plus lieu d'être." }, 400);
       }
       const seanceTxt = (l.solde && l.solde.seance) || "votre séance photo";
+      /* Une ristourne accordee a la creation du lien : le mail la montre,
+         comme la page (le tarif, puis la remise). */
+      const remise = etat.origine > etat.total + 0.005 ? Math.round((etat.origine - etat.total) * 100) / 100 : 0;
       const html =
         "<p>Bonjour " + esc(l.prenom) + " !</p>" +
         "<p>Voici le lien pour régler le solde de votre séance.</p>" +
         "<ul style=\"padding-left:18px;line-height:1.7\">" +
-          "<li>" + esc(seanceTxt) + " · " + enEuros(etat.total) + "</li>" +
+          "<li>" + esc(seanceTxt) + " · " + enEuros(remise ? etat.origine : etat.total) + "</li>" +
+          (remise ? "<li>Remise · - " + enEuros(remise) + "</li>" : "") +
           "<li>Déjà réglé · " + enEuros(etat.regle) + "</li>" +
           "<li><b>Reste à régler · " + enEuros(etat.reste) + "</b></li>" +
         "</ul>" +

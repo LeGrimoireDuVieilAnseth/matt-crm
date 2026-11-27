@@ -15,7 +15,7 @@ import { sendMail } from "../mbs-mail.mjs";
 import { makeInvoicePdf, makeGiftInvoicePdf, makeFinalInvoicePdf, makeComplementInvoicePdf, nextInvoiceNumber, saveInvoice, lignesSeance } from "../mbs-invoice.mjs";
 import { galerieStore, lireGalerie, enregistrer as enregistrerGalerie, texteSelection } from "../mbs-galeries.mjs";
 import { lienStore, normaliserCode, majIndex, optionChoisie, titreChoisi,
-         panierDeSession, estSolde, etatSolde, enEuros } from "../mbs-liens.mjs";
+         panierDeSession, estSolde, etatSolde, enEuros, lignesAjustement } from "../mbs-liens.mjs";
 import { resumePanier, TAILLES } from "../mbs-panier.mjs";
 import { couponStore, consumeCoupon, prettyCode, prettyGift, createGiftCoupon, frDateShort } from "../mbs-coupons.mjs";
 /* Le courrier du bon cadeau vit dans son propre module : le CRM peut lui
@@ -338,6 +338,9 @@ async function traiterSolde(session, md, lien, lstore, code) {
         seanceDateFr: garde.date ? frDate(garde.date) : "",
         /* "Solde regle" doit etre ce qui vient d'etre encaisse, au centime. */
         total: etat.total, acompte: Math.max(0, etat.total - montant),
+        /* Une ristourne accordee a la creation du lien : le tarif, puis la
+           remise, pour que la facture dise d'ou vient le total. */
+        lignes: lignesAjustement(etat.origine, etat.total),
         enseigne: marque.nom, email: marque.email(), tel: marque.tel
       });
     } else {
@@ -424,7 +427,9 @@ async function traiterSolde(session, md, lien, lstore, code) {
         ? "<p>Votre séance est maintenant réglée en totalité"
           + (aVenir ? " : il n'y aura rien à régler le jour de la séance." : ".") + "</p>"
           + "<ul style=\"padding-left:18px;line-height:1.7\">"
-          + "<li>" + esc(seance) + " · " + enEuros(etat.total) + "</li>"
+          + "<li>" + esc(seance) + " · " + enEuros(etat.origine > etat.total + 0.005 ? etat.origine : etat.total) + "</li>"
+          + (etat.origine > etat.total + 0.005
+              ? "<li>Remise · - " + enEuros(etat.origine - etat.total) + "</li>" : "")
           + "<li>Déjà réglé avant · " + enEuros(Math.max(0, etat.total - montant)) + "</li>"
           + "<li><b>Solde réglé aujourd'hui · " + enEuros(montant) + "</b></li></ul>"
         : "<p>" + esc(seance) + "</p>") +

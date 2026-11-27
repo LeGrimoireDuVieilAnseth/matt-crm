@@ -295,6 +295,14 @@
     stroke-linecap:round;stroke-linejoin:round}
   .fab-chat .pt{position:absolute;top:-3px;right:-3px;width:11px;height:11px;border-radius:50%;
     background:var(--danger);border:2px solid var(--bg);display:none}
+  /* La bulle des demandes du site (27/11/2026, Matt) : meme allure que la
+     bulle du chat, posee juste au-dessus (48 px de hauteur, 12 px d'ecart).
+     Sa pastille porte un nombre : les demandes arrivees depuis la derniere
+     fois qu'il a ouvert la liste. */
+  .fab-dem{bottom:calc(var(--tabh) + env(safe-area-inset-bottom) + 16px + 56px + 12px + 48px + 12px)}
+  .fab-dem .nb{position:absolute;top:-6px;right:-6px;min-width:20px;height:20px;padding:0 5px;box-sizing:border-box;
+    border-radius:10px;background:var(--danger);color:#fff;border:2px solid var(--bg);
+    font-size:11px;font-weight:700;line-height:16px;text-align:center;display:none}
   .fab svg{width:26px;height:26px;stroke:currentColor;stroke-width:2.2;fill:none;stroke-linecap:round;}
 
   /* ---------- forms ---------- */
@@ -925,6 +933,7 @@
     html[data-theme="galpi"] .stat-grid{grid-template-columns:repeat(4,1fr);gap:12px}
     html[data-theme="galpi"] .fab{bottom:28px;right:28px}
     html[data-theme="galpi"] .fab-chat{bottom:calc(28px + 56px + 12px);right:32px}
+    html[data-theme="galpi"] .fab-dem{bottom:calc(28px + 56px + 12px + 48px + 12px)}
     html[data-theme="galpi"] .toast{bottom:30px;left:calc(50% + 126px)}
     html[data-theme="galpi"] .crm-chat-bar{bottom:8px}
     html[data-theme="galpi"] .modal-bg{padding-left:252px}
@@ -1116,7 +1125,11 @@
 </nav>
 
 <!-- FAB -->
-<button class="fab-chat" id="fabChat" onclick="openChatList()" aria-label="Chat du site">
+<button class="fab-chat fab-dem" id="fabDem" onclick="openDemandes()" aria-label="Demandes du site" title="Demandes du site">
+  <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 8l9 6 9-6"/></svg>
+  <span class="nb" id="fabDemNb"></span>
+</button>
+<button class="fab-chat" id="fabChat" onclick="openChatList()" aria-label="Chat du site" title="Chat du site">
   <svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-8 8H5l-2 2V12a8 8 0 0 1 8-8h2a8 8 0 0 1 8 8z"/></svg>
   <span class="pt" id="fabChatDot"></span>
 </button>
@@ -1509,6 +1522,12 @@ function setView(id){
      memes ecrans que lui. Ailleurs, elle flotterait au-dessus du vide. */
   const bulle=document.getElementById("fabChat");
   if(bulle) bulle.style.display=showFab?"grid":"none";
+  /* La bulle des demandes, au-dessus de celle du chat : memes ecrans, sauf
+     la liste des demandes elle-meme. Elle est tout en haut de la pile, la
+     cacher ne laisse donc pas de trou. */
+  const bulleDem=document.getElementById("fabDem");
+  if(bulleDem) bulleDem.style.display=(showFab&&id!=="demandes")?"grid":"none";
+  try{ majBulleDemandes(); }catch(e){}
   window.scrollTo(0,0);
 }
 function goHome(){ buildHome(); setView("home"); }
@@ -2168,11 +2187,57 @@ function renderChiffres(){
   </table></div>`;
 }
 function openRappels(){ renderRappels(); setView("rappels"); }
-function openDemandes(){ renderDemandes(); setView("demandes"); }
+function openDemandes(){ demNouvelles=new Set(); renderDemandes(); setView("demandes"); }
+
+/* ============================================================
+   LA BULLE DES DEMANDES DU SITE (27/11/2026)
+   Matt : "Les demandes du site sont tout en bas de la page accueil. Il
+   faudrait creer une bulle et la mettre au-dessus de la bulle chat."
+   La bulle ouvre la liste des demandes. Sa pastille compte celles que Matt
+   n'a pas encore vues sur CET appareil : une demande est "vue" des qu'elle
+   s'est affichee dans la liste. On retient les identifiants vus, et pas
+   une simple date : avec un filtre de marque, ouvrir la liste ne doit pas
+   faire passer pour vues les demandes d'une autre marque.
+   La premiere fois, seules les demandes des 7 derniers jours comptent
+   comme nouvelles (comme sur le bouton de l'accueil), pas tout l'historique.
+   ============================================================ */
+const DEM_DEPUIS_STORE="studio_demandes_depuis", DEM_VUES_STORE="studio_demandes_vues";
+let demNouvelles=new Set();      // celles decouvertes pendant la visite en cours : elles gardent leur etiquette
+function demandesDepuis(){
+  let t=0; try{ t=Number(localStorage.getItem(DEM_DEPUIS_STORE)||0); }catch(e){}
+  if(!(t>0)){ t=Date.now()-7*86400000; try{ localStorage.setItem(DEM_DEPUIS_STORE,String(t)); }catch(e){} }
+  return t;
+}
+function demandesVues(){
+  try{ const l=JSON.parse(localStorage.getItem(DEM_VUES_STORE)||"[]"); return new Set(Array.isArray(l)?l:[]); }catch(e){ return new Set(); }
+}
+function demandesNonVues(){
+  const depuis=demandesDepuis(), vues=demandesVues();
+  return DB.clients.filter(c=>estDemande(c)&&passFilter(c.brand)&&num(c.createdAt)>depuis&&!vues.has(c.id));
+}
+function marquerDemandesVues(ids){
+  if(!ids.length) return;
+  const vues=[...demandesVues()];
+  ids.forEach(id=>{ if(vues.indexOf(id)<0) vues.push(id); });
+  try{ localStorage.setItem(DEM_VUES_STORE,JSON.stringify(vues.slice(-400))); }catch(e){}
+}
+function majBulleDemandes(){
+  const nb=document.getElementById("fabDemNb"); if(!nb) return;
+  const n=demandesNonVues().length;
+  nb.textContent=n>99?"99+":String(n);
+  nb.style.display=n?"block":"none";
+  const b=document.getElementById("fabDem");
+  if(b){
+    const t="Demandes du site"+(n?" ("+n+" nouvelle"+(n>1?"s":"")+")":"");
+    b.setAttribute("aria-label",t); b.title=t;
+  }
+}
 /* Le bouton de l'accueil : le nombre de demandes, et celles de la semaine. */
 function boutonDemandesAccueil(){
   const l=DB.clients.filter(c=>estDemande(c)&&passFilter(c.brand));
-  const neuves=l.filter(c=>c.createdAt&&Date.now()-c.createdAt<7*86400000).length;
+  /* Le meme nombre que la pastille de la bulle (celles que Matt n'a pas
+     encore vues), pour que l'accueil ne dise pas deux chiffres differents. */
+  const neuves=demandesNonVues().length;
   return `<button class="btn ghost wide sm" style="margin-top:8px" onclick="openDemandes()">
     <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 8l9 6 9-6"/></svg>Demandes du site${l.length?" ("+l.length+")":""}${neuves?` · <b style="color:var(--danger)">${neuves} nouvelle${neuves>1?"s":""}</b>`:""}
   </button>`;
@@ -2191,6 +2256,12 @@ function renderDemandes(){
   const box=document.getElementById("demandesBody");
   const list=DB.clients.filter(c=>estDemande(c) && passFilter(c.brand)).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
   document.getElementById("demandeCount").textContent=list.length||"";
+  /* Celles qui s'affichent ici pour la premiere fois : etiquette "Nouvelle"
+     le temps de la visite, et la pastille de la bulle les oublie. */
+  const pasVues=demandesNonVues();
+  pasVues.forEach(c=>demNouvelles.add(c.id));
+  marquerDemandesVues(pasVues.map(c=>c.id));
+  majBulleDemandes();
   if(!list.length){
     box.innerHTML=`<div class="empty"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 8l9 6 9-6"/></svg><div class="t">Aucune demande</div><div class="s">Les messages et demandes de rappel envoyés depuis tes formulaires apparaîtront ici. Les réservations et les bons cadeaux, eux, vont directement dans Clients et Paiements.</div></div>`;
     return;
@@ -2199,7 +2270,7 @@ function renderDemandes(){
     const when=c.createdAt?relDay(new Date(c.createdAt).toISOString().slice(0,10)):"";
     return `<div class="row" data-b="${c.brand}" onclick="openFiche('${c.id}')">
       <div class="avatar" data-b="${c.brand}">${esc(initials(c.name))}</div>
-      <div class="row-main"><div class="t">${esc(c.name)}</div><div class="s">${esc(c.source||acc(c.status)||"Demande")}${when?" . "+esc(when):""}</div></div>
+      <div class="row-main"><div class="t">${esc(c.name)}${demNouvelles.has(c.id)?` <span style="font-size:11px;font-weight:700;color:var(--danger);margin-left:4px;white-space:nowrap">Nouvelle</span>`:""}</div><div class="s">${esc(c.source||acc(c.status)||"Demande")}${when?" . "+esc(when):""}</div></div>
       <div class="row-end">
         ${c.tel?`<a class="btn sm" style="padding:6px 10px" href="tel:${esc(c.tel.replace(/\s/g,''))}" onclick="event.stopPropagation()">Appeler</a>`:""}
         <button class="btn sm danger" style="padding:6px 10px" onclick="event.stopPropagation();deleteDemande('${c.id}')">Supprimer</button>
@@ -3121,6 +3192,7 @@ function setFilter(b){
   else if(document.querySelector("#galeries.view.active")) renderGaleriesVue();
   else if(document.querySelector("#chiffres.view.active")) renderChiffres();
   else buildHome();
+  try{ majBulleDemandes(); }catch(e){}   // la pastille suit la marque affichee
 }
 
 /* ============================================================
@@ -9149,6 +9221,7 @@ function applyData(d){
 }
 
 function repaintActive(){
+  try{ majBulleDemandes(); }catch(e){}
   const active=document.querySelector(".view.active");
   if(!active) return;
   const id=active.id;
@@ -9222,9 +9295,15 @@ function reprendreFicheServeur(loc,srv){
 }
 /* Un paiement que le serveur a fait avancer : il encaisse, il ne reprend
    jamais rien. On prend donc le statut seulement s'il avance, ce qui a ete
-   verse en plus, et les lignes de notes nouvelles ; le total, le libelle
-   et les dates restent ceux que Matt voit ici. */
+   verse en plus, et les lignes de notes nouvelles ; le libelle et les dates
+   restent ceux que Matt voit ici. Le total aussi, sauf dans un cas : Matt a
+   choisi un autre montant en creant un lien de solde sur un autre appareil
+   (ristourne). Le serveur l'a note dans totalAjuste, et c'est la plus
+   recente de ces retouches qui compte. */
 function reprendrePaiementServeur(loc,srv){
+  if(srv.totalAjuste && num(srv.totalAjuste.le)>num(loc.totalAjuste&&loc.totalAjuste.le)){
+    loc.total=srv.total; loc.totalAjuste=srv.totalAjuste;
+  }
   if(srv.soldeEnLigne) loc.soldeEnLigne=srv.soldeEnLigne;
   if(srv.statut==="Solde") loc.statut="Solde";
   else if(srv.statut==="Acompte recu" && loc.statut!=="Solde"){
@@ -10092,17 +10171,76 @@ function mensualiteSolde(reste){
   return cents%3===0?euros(cents/300):"environ "+euros(Math.round(reste/3));
 }
 
+/* LE MONTANT AU CHOIX (27/11/2026, Matt : "je dois pouvoir choisir le
+   montant aussi, car il m'arrive de faire des ristournes"). La fenetre
+   propose ce qui reste, et Matt peut taper autre chose. On ne pose pas un
+   montant a part sur le lien : c'est le TOTAL du paiement qui change (deja
+   regle + montant choisi). La fiche, la page de la cliente et la facture
+   disent alors la meme chose, que le solde soit regle par le lien ou au
+   studio. Le serveur fait le calcul et l'ecrit de son cote (voir
+   creer-solde dans mbs-lien-admin.js) ; ici on reporte ce qu'il renvoie.
+   Memes bornes que LIEN_MIN et LIEN_MAX du serveur, qui tranche. */
+const LIEN_SOLDE_MIN=10, LIEN_SOLDE_MAX=3000;
+/* Le prix d'avant toute retouche : il nourrit la ligne "Remise" de la page
+   et de la facture. La trace ne vaut que si elle colle encore au total. */
+function prixOrigineDe(p){
+  const a=p&&p.totalAjuste;
+  return (a&&Math.abs(num(a.a)-num(p.total))<0.005&&num(a.de)>0)?num(a.de):num(p.total);
+}
+/* Le texte propose sur la page, selon que le 3 fois sera offert ou non. On
+   garde le dernier propose pour ne le changer que si Matt n'y a pas touche. */
+function texteLienSolde(avec3x){
+  return avec3x
+    ? "Voici le lien pour régler le solde de votre séance.\n\nVous pouvez tout régler par carte, ou payer en 3 fois sans frais avec Klarna."
+    : "Voici le lien pour régler le solde de votre séance.";
+}
+let lsTexteAuto="";
+/* Ce que Matt a tape dans "Montant à faire régler". */
+function lireMontantSolde(p){
+  const champ=document.getElementById("lsMontant");
+  const reste=resteDu(p), total=num(p.total), regle=versePaiement(p);
+  const brut=champ?String(champ.value||"").replace(/€/g,"").trim():"";
+  const montant=Math.round(num(brut)*100)/100;
+  const ok=/^\d[\d\s]*([.,]\d{1,2})?$/.test(brut) && montant>=LIEN_SOLDE_MIN && montant<=LIEN_SOLDE_MAX;
+  return {ok,montant,reste,total,regle,
+    nouveauTotal:Math.round((regle+montant)*100)/100,
+    ecart:Math.round((reste-montant)*100)/100};
+}
+/* Redessine ce qui depend du montant : la ristourne, les boutons que verra
+   la cliente, et le texte propose. */
+function majLienSolde(clientId,paiementId){
+  const c=clientById(clientId), p=DB.paiements.find(x=>x.id===paiementId);
+  const info=document.getElementById("lsInfo"), ap=document.getElementById("lsApercu"), go=document.getElementById("lsGo");
+  if(!c||!p||!info||!ap||!go) return;
+  const m=lireMontantSolde(p);
+  go.disabled=!m.ok;
+  if(!m.ok){
+    info.innerHTML=`<span style="color:var(--danger)">Tape un montant entre ${LIEN_SOLDE_MIN} et ${LIEN_SOLDE_MAX} €.</span>`;
+    ap.innerHTML="";
+    return;
+  }
+  if(Math.abs(m.ecart)<0.005) info.textContent="C'est ce qui reste sur sa séance. Change ce montant si tu fais une ristourne.";
+  else if(m.ecart>0) info.innerHTML=`<b>Ristourne de ${euros(m.ecart)}</b> : le total de la séance passera de ${euros(m.total)} à ${euros(m.nouveauTotal)}, sur la fiche, sur la page et sur la facture.`;
+  else info.innerHTML=`<b>Supplément de ${euros(-m.ecart)}</b> : le total de la séance passera de ${euros(m.total)} à ${euros(m.nouveauTotal)}, sur la fiche, sur la page et sur la facture.`;
+  const avec3x=m.montant>=SOLDE_SEUIL_3X, qui=esc(prenomDe(c.name))||"la cliente";
+  ap.innerHTML=avec3x
+    ? `Sur la page, ${qui} verra deux boutons :
+       <b>Tout régler par carte · ${euros(m.montant)}</b> et
+       <b>Régler en 3 fois sans frais</b> (3 × ${mensualiteSolde(m.montant)}, avec Klarna).`
+    : `Sur la page, ${qui} verra un bouton <b>Tout régler par carte · ${euros(m.montant)}</b>.
+       Le 3 fois n'est proposé qu'à partir de ${SOLDE_SEUIL_3X} €.`;
+  const t=document.getElementById("lsTexte"), auto=texteLienSolde(avec3x);
+  if(t && t.value===lsTexteAuto){ t.value=auto; lsTexteAuto=auto; }
+}
+
 function openLienSolde(clientId,paiementId){
   const c=clientById(clientId); if(!c) return;
   if(!CLOUD){ alert("Disponible seulement en ligne."); return; }
   const p=DB.paiements.find(x=>x.id===paiementId);
   if(!p||resteDu(p)<=0){ toast("Il ne reste rien à régler sur ce paiement"); return; }
   const reste=resteDu(p), total=num(p.total), regle=versePaiement(p);
-  const avec3x=reste>=SOLDE_SEUIL_3X;
   const prenom=prenomDe(c.name);
-  const texte=avec3x
-    ? "Voici le lien pour régler le solde de votre séance.\n\nVous pouvez tout régler par carte, ou payer en 3 fois sans frais avec Klarna."
-    : "Voici le lien pour régler le solde de votre séance.";
+  lsTexteAuto=texteLienSolde(reste>=SOLDE_SEUIL_3X);
   const h=`<h2>Faire régler le solde en ligne</h2>
     <div class="hint" style="margin-bottom:14px">Pour <b>${esc(c.name||"")}</b>${c.email?" · "+esc(c.email):""}</div>
     <div class="card" style="margin:0 0 14px">
@@ -10111,16 +10249,14 @@ function openLienSolde(clientId,paiementId){
       ${kv("Déjà réglé",euros(regle))}
       ${kv("Reste à régler",`<b>${euros(reste)}</b>`)}
     </div>
-    <div style="font-size:13.5px;color:var(--ink-2);line-height:1.55;margin:0 0 14px">
-      ${avec3x
-        ? `Sur la page, ${esc(prenom)||"la cliente"} verra deux boutons :
-           <b>Tout régler par carte · ${euros(reste)}</b> et
-           <b>Régler en 3 fois sans frais</b> (3 × ${mensualiteSolde(reste)}, avec Klarna).`
-        : `Sur la page, ${esc(prenom)||"la cliente"} verra un bouton <b>Tout régler par carte · ${euros(reste)}</b>.
-           Le 3 fois n'est proposé qu'à partir de ${SOLDE_SEUIL_3X} €.`}
+    <div class="field"><label>Montant à faire régler (en euros)</label>
+      <input id="lsMontant" type="text" inputmode="decimal" autocomplete="off" value="${esc(String(reste).replace(".",","))}"
+             oninput="majLienSolde('${c.id}','${p.id}')" style="font-size:18px;font-weight:700">
+      <div class="hint" id="lsInfo" style="line-height:1.5"></div>
     </div>
+    <div id="lsApercu" style="font-size:13.5px;color:var(--ink-2);line-height:1.55;margin:0 0 14px"></div>
     <div class="field"><label>Le texte affiché sur la page</label>
-      <textarea id="lsTexte" rows="4" style="font-size:14px;line-height:1.55">${esc(texte)}</textarea>
+      <textarea id="lsTexte" rows="4" style="font-size:14px;line-height:1.55">${esc(lsTexteAuto)}</textarea>
       <div class="hint">La page dit déjà « Bonjour ${esc(prenom)||"…"} ! » juste au-dessus.</div>
     </div>
     <div class="hint" style="margin-bottom:12px;line-height:1.55">
@@ -10129,12 +10265,16 @@ function openLienSolde(clientId,paiementId){
     </div>
     <button class="btn wide" id="lsGo" onclick="validerLienSolde('${c.id}','${p.id}')">Créer le lien</button>`;
   openModal(h);
+  majLienSolde(c.id,p.id);
 }
 
 async function validerLienSolde(clientId,paiementId){
   const c=clientById(clientId); if(!c) return;
   const p=DB.paiements.find(x=>x.id===paiementId);
   if(!p||resteDu(p)<=0){ toast("Il ne reste rien à régler sur ce paiement"); return; }
+  const m=lireMontantSolde(p);
+  if(!m.ok){ toast("Le montant est à vérifier"); return; }
+  const change=Math.abs(m.ecart)>=0.005;
   const s=seanceDuPaiement(p);
   const b=document.getElementById("lsGo");
   b.disabled=true; b.textContent="Création…";
@@ -10142,12 +10282,26 @@ async function validerLienSolde(clientId,paiementId){
     const r=await fetch(LIEN_API,{method:"POST",headers:apiHeaders(true),
       body:JSON.stringify({action:"creer-solde",clientId,paiementId,
         total:num(p.total),regle:versePaiement(p),
+        /* Vide quand Matt garde ce qui reste : rien ne change sur le paiement. */
+        montant:change?m.montant:"",origine:prixOrigineDe(p),
         seanceType:s?(s.type||""):"",seanceDate:s?(s.date||""):"",
         argument:(document.getElementById("lsTexte").value||"").trim(),
         prenom:prenomDe(c.name),nom:c.name||"",email:c.email||""})});
     if(r.status===401){ handleUnauthorized(); return; }
     const j=await r.json();
     if(!j||!j.ok){ alert(j&&j.message?j.message:"Création impossible."); b.disabled=false; b.textContent="Créer le lien"; return; }
+    /* Un autre montant que ce qui restait : le serveur a recalcule le total
+       du paiement, on le reporte ici a l'identique (meme ligne de note,
+       meme repere majServeur, pour que la synchro n'y revienne pas). */
+    if(j.paiement){
+      const a=j.paiement;
+      p.total=a.total;
+      if(a.ligne && !String(p.notes||"").split("\n").some(l=>l.trim()===String(a.ligne).trim()))
+        p.notes=(p.notes?p.notes+"\n":"")+a.ligne;
+      p.totalAjuste=a.totalAjuste;
+      if(a.majServeur) p.majServeur=a.majServeur;
+      saveDB();
+    }
     liensCache=null;
     closeModal();
     toast("Lien du solde créé et copié");

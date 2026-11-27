@@ -18,6 +18,7 @@ import { sendMail } from "../mbs-mail.mjs";
 import { invoiceStore, nextInvoiceNumber, makeFinalInvoicePdf, saveInvoice, libelleSeance } from "../mbs-invoice.mjs";
 import { cleCRM, statutRefus, MESSAGE_TROP_CRM } from "../mbs-garde.mjs";
 import { marqueDe } from "../marques.mjs";
+import { prixOrigine, lignesAjustement } from "../mbs-liens.mjs";
 
 const FAIRE_PART_URL = "https://www.monfairepart.com/faire-part-naissance.html";
 const AVIS_MBS_DEFAUT = "https://g.page/r/CTGWLnQvUCwtEBM/review";
@@ -167,7 +168,10 @@ async function factureDeSolde(client, data) {
   const dateStr = new Date().toLocaleDateString("fr-FR");
   const pdf = await makeFinalInvoicePdf({
     number, dateStr, client: { name: client.name, email: client.email },
-    typeLabel, seanceDateFr, total, acompte, enseigne: m.nom, email: m.email(), tel: m.tel
+    typeLabel, seanceDateFr, total, acompte, enseigne: m.nom, email: m.email(), tel: m.tel,
+    /* Une ristourne accordee en creant un lien de solde, puis le solde
+       encaisse au studio : la facture montre le tarif et la remise. */
+    lignes: lignesAjustement(prixOrigine(p), total)
   });
   await saveInvoice({
     number, kind: "solde", pdf, client: { name: client.name, email: client.email },
