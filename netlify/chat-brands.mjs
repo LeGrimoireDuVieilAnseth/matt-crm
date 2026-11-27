@@ -198,3 +198,24 @@ pour une seance ce jour-la, regle avec le solde le jour de la seance. Avec un bo
 cadeau ou un code, ce supplement se regle en ligne a la reservation.
 Il n'y a pas (ou plus) de mini-shoot : ne jamais en proposer.
 `;
+
+/* Le decor de Noel du studio (demande de Matt, 23/11/2026). Ajoute au prompt
+   de Mybabyshoot tant que l'habillage de Noel est allume et que le 30
+   decembre n'est pas passe (decorNoelActif, mbs-lib.mjs) : il dure plus
+   longtemps que l'offre, d'ou un bloc a part. */
+export const DECOR_NOEL_CHAT = `
+LE DECOR DE NOEL AU STUDIO
+Du 1er au 30 decembre 2026, un decor de Noel est installe au studio pour
+l'occasion. Il est propose pour les seances naissance, bebe et famille (pas
+pour les seances grossesse). Dans ce decor, il y a une boite aux lettres :
+les enfants peuvent y deposer leur lettre au Pere Noel, avec leur liste de
+cadeaux. C'est un geste symbolique, pour le plaisir des enfants : ne promets
+JAMAIS que le Pere Noel repondra, ni que la lettre sera envoyee.
+Le decor n'existe qu'entre ces deux dates : une seance qui a lieu avant le
+1er decembre ou apres le 30 decembre ne l'aura pas, meme reservee
+aujourd'hui. Si la personne tient au decor, invite-la a choisir une date de
+decembre.
+N'invente rien de plus sur ce decor (ce qu'il contient, sa taille, un
+supplement) : si on te demande un detail que tu n'as pas ici, propose
+d'ecrire ou d'appeler Matt.
+`;

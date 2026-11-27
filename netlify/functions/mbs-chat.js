@@ -11,8 +11,8 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { getStore } from "@netlify/blobs";
 import { notifyAll } from "../push-lib.mjs";
-import { normBrand, systemFor, idxKey, consKey, BRAND_LABEL, NOEL_CHAT } from "../chat-brands.mjs";
-import { remiseNoelActive } from "../mbs-lib.mjs";
+import { normBrand, systemFor, idxKey, consKey, BRAND_LABEL, NOEL_CHAT, DECOR_NOEL_CHAT } from "../chat-brands.mjs";
+import { remiseNoelActive, decorNoelActif, themeActif } from "../mbs-lib.mjs";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -152,7 +152,15 @@ export default async (request) => {
   try { extra = (await store.get(consKey(conv.brand))) || ""; } catch (e) {}
   /* Les prix de Noel, seulement pendant qu'ils s'appliquent vraiment. */
   let base = systemFor(conv.brand);
-  try { if (normBrand(conv.brand) === "mybabyshoot" && await remiseNoelActive()) base += "\n" + NOEL_CHAT; } catch (e) {}
+  /* Le decor de Noel du studio, lui, dure jusqu'au 30 decembre : il a son
+     propre bloc. L'habillage n'est lu qu'une fois pour les deux. */
+  try {
+    if (normBrand(conv.brand) === "mybabyshoot") {
+      const theme = await themeActif();
+      if (await remiseNoelActive({ theme })) base += "\n" + NOEL_CHAT;
+      if (await decorNoelActif({ theme })) base += "\n" + DECOR_NOEL_CHAT;
+    }
+  } catch (e) {}
   const systemPrompt = extra.trim()
     ? base + "\n\nCONSIGNES DE MATT (PRIORITAIRES)\nCe qui suit a ete ecrit par Matt lui-meme. En cas de contradiction avec ce qui precede, ces consignes l'emportent TOUJOURS.\n" + extra.trim().slice(0, 6000)
     : base;

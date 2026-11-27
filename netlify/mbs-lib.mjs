@@ -140,6 +140,26 @@ export async function remiseNoelActive({ jour = todayISOParis(), theme } = {}){
   }
   return theme === "noel";
 }
+/* LE DECOR DE NOEL DU STUDIO (demande de Matt, 23/11/2026) : installe du 1er
+   au 30 decembre, pour les seances naissance, bebe et famille, avec une
+   boite aux lettres pour le Pere Noel (un symbole pour les enfants, aucune
+   reponse promise). Le site l'annonce des que l'habillage de Noel est
+   allume, et jusqu'au 30 : l'assistant du site doit le savoir pendant la
+   meme periode, y compris apres la fin de l'offre a -100 euros.
+   A garder identique a DECOR_NOEL dans app.js. */
+export const DECOR_NOEL = { du: "2026-12-01", jusquau: "2026-12-30" };
+/* L'habillage choisi par Matt ("noel" ou "normal"), "" s'il ne se lit pas. */
+export async function themeActif(){
+  try {
+    const doc = await getStore({ name: "mbs-theme", consistency: "strong" }).get("actif", { type: "json" });
+    return (doc && doc.theme) || "";
+  } catch (e) { return ""; }
+}
+export async function decorNoelActif({ jour = todayISOParis(), theme } = {}){
+  if (jour > DECOR_NOEL.jusquau) return false;
+  if (theme === undefined) theme = await themeActif();
+  return theme === "noel";
+}
 /* Un creneau du mini-shoot : un des quatre dimanches, une des heures, et
    pas avant le delai habituel (la veille au plus tard). */
 export function creneauMiniValide(date, time, jour = todayISOParis()){
