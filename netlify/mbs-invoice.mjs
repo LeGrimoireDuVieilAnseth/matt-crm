@@ -454,7 +454,7 @@ export async function makeFinalInvoicePdf(inv){
   const lignes = Array.isArray(inv.lignes) ? inv.lignes : [];
   let y = yTable + 30;
   if (lignes.length) {
-    T(M, y, libelleSeance(inv.typeLabel) + " du " + inv.seanceDateFr, 11, bold);
+    T(M, y, libelleSeance(inv.typeLabel) + (inv.seanceDateFr ? " du " + inv.seanceDateFr : ""), 11, bold);
     y += 16;
     lignes.forEach(l => {
       T(M + 10, y, l.libelle, 10, font, l.montant < 0 ? soft : ink);
@@ -464,7 +464,8 @@ export async function makeFinalInvoicePdf(inv){
     T(M, y, "Total de la prestation", 10.5, bold);
     T(430, y, eur(inv.total), 10.5, bold);
   } else {
-    T(M, y, libelleSeance(inv.typeLabel) + " du " + inv.seanceDateFr, 11, font);
+    /* Sans date de seance connue, on n'ecrit pas "du" suivi de rien. */
+    T(M, y, libelleSeance(inv.typeLabel) + (inv.seanceDateFr ? " du " + inv.seanceDateFr : ""), 11, font);
     T(430, y, eur(inv.total), 11, font);
   }
 

@@ -15,8 +15,10 @@
 // l'adresse ou la requete.
 import Stripe from "stripe";
 import { lienStore, normaliserCode, vuePublique, panierDuLien, memoriserPanier,
+         estSolde, etatSolde, panierSolde, SOLDE_SEUIL_3X,
          LIEN_SEUIL_3X, LIEN_MIN, LIEN_MAX } from "../mbs-liens.mjs";
 import { ouvrirSessionPanier } from "../mbs-paiement-panier.mjs";
+import { crmStore, loadData } from "../mbs-lib.mjs";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -42,7 +44,17 @@ export default async (request) => {
   try { lien = await store.get("l-" + code, { type: "json" }); } catch (e) {}
   if (!lien) return json({ ok: false, erreur: "introuvable" }, 404);
 
-  if (request.method === "GET") return json({ ok: true, lien: vuePublique(lien) });
+  /* Le solde d'une seance : ce qui reste du est relu dans le CRM, a
+     l'affichage comme au clic. Si Matt a encaisse le solde au studio depuis
+     l'envoi du lien, la page le dit et ne fait plus rien payer. */
+  let etat = null;
+  if (estSolde(lien) && lien.statut === "attente") {
+    let data = null;
+    try { data = await loadData(crmStore()); } catch (e) {}
+    etat = etatSolde(lien, data);
+  }
+
+  if (request.method === "GET") return json({ ok: true, lien: vuePublique(lien, etat) });
   if (request.method !== "POST") return json({ ok: false, erreur: "methode" }, 405);
 
   if (lien.statut === "paye") return json({ ok: false, erreur: "deja_paye" }, 409);
@@ -53,6 +65,35 @@ export default async (request) => {
 
   let corps = {};
   try { corps = await request.json(); } catch (e) {}
+
+  if (etat) {
+    if (etat.dejaRegle) return json({ ok: false, erreur: "deja_paye" }, 409);
+    if (etat.reste < LIEN_MIN) {
+      return json({ ok: false, erreur: "trop_bas",
+        messages: ["Le paiement en ligne commence à " + LIEN_MIN + " €. Appelez Matteo."] }, 400);
+    }
+    if (etat.reste > LIEN_MAX) {
+      return json({ ok: false, erreur: "trop_haut",
+        messages: ["Ce total dépasse ce qui peut être réglé en ligne. Appelez Matteo."] }, 400);
+    }
+    /* Rien ne vient du navigateur, sauf le moyen de paiement, et c'est le
+       serveur qui dit si le 3 fois est permis. */
+    const troisFois = String(corps.paiement || "") === "3x" && etat.reste >= SOLDE_SEUIL_3X;
+    const panier = panierSolde(lien, etat);
+    try {
+      const stripe = new Stripe(secret);
+      const site = siteUrl();
+      const session = await ouvrirSessionPanier(stripe, {
+        lien, panier, troisFois, site,
+        retourOk: site + "/payer.html?c=" + code + "&ok=1",
+        retourAnnule: site + "/payer.html?c=" + code
+      });
+      await memoriserPanier(store, lien, session.id, panier);
+      return json({ ok: true, url: session.url });
+    } catch (e) {
+      return json({ ok: false, erreur: "stripe", message: String((e && e.message) || e) }, 502);
+    }
+  }
 
   /* Les pages d'avant le panier n'envoyaient qu'un identifiant de marche.
      On le traduit, pour qu'un lien ouvert dans un onglet resté ouvert

@@ -4,12 +4,16 @@
 //   GET  ?liens=1                : tous les liens, du plus recent au plus ancien
 //   GET  ?client=ID              : ceux d'une cliente
 //   POST {action:"creer", ...}   : cree un lien et rend son adresse
+//   POST {action:"creer-solde", paiementId, ...} : le lien du solde d'une seance
 //   POST {action:"annuler", code}: eteint un lien non paye
 //   POST {action:"envoyer", code}: envoie le lien par mail a la cliente
 import { lienStore, creerLien, majIndex, normaliserCode, montantValide,
          vuePublique, optionsDe, extrasDe, aDesExtras, normaliserExtras,
+         creerLienSolde, estSolde, etatSolde, enEuros, SOLDE_SEUIL_3X,
          LIEN_MIN, LIEN_MAX } from "../mbs-liens.mjs";
 import { sendMail } from "../mbs-mail.mjs";
+import { crmStore, loadData } from "../mbs-lib.mjs";
+import { libelleSeance } from "../mbs-invoice.mjs";
 import { cleCRM, statutRefus, MESSAGE_TROP_CRM } from "../mbs-garde.mjs";
 
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), {
@@ -93,6 +97,51 @@ export default async (request) => {
     return json({ ok: true, lien: vuePublique(lien), url: adresseDuLien(lien.code) });
   }
 
+  /* ---------- creer le lien du solde d'une seance ----------
+     Le CRM dit quel paiement finir de regler, et ce qu'il affiche a cet
+     instant (total, deja regle, la seance). On garde ces chiffres dans le
+     lien, mais la page et le paiement reliront le CRM : voir mbs-liens.mjs. */
+  if (corps.action === "creer-solde") {
+    const paiementId = String(corps.paiementId || "").trim();
+    if (!paiementId) return json({ ok: false, erreur: "paiement", message: "Paiement introuvable." }, 400);
+
+    /* Ce que le serveur connait deja de ce paiement. Il peut ne pas encore
+       l'avoir (saisi a l'instant, pas encore synchronise) : ce n'est pas un
+       refus, les chiffres du CRM suffisent pour creer le lien. */
+    let data = null;
+    try { data = await loadData(crmStore()); } catch (e) {}
+    const p = data && (data.paiements || []).find(x => x && x.id === paiementId);
+    if (p && p.brand && p.brand !== "mybabyshoot") {
+      return json({ ok: false, erreur: "marque",
+        message: "Le règlement du solde en ligne n'existe que pour Mybabyshoot." }, 400);
+    }
+    const nombre = (v) => {
+      const n = parseFloat(String(v == null ? "" : v).replace(/\s/g, "").replace(",", "."));
+      return Number.isFinite(n) ? n : 0;
+    };
+    const total = nombre(corps.total), regle = Math.max(0, nombre(corps.regle));
+    const reste = Math.round((total - regle) * 100) / 100;
+    if (!(total > 0) || !(reste > 0)) {
+      return json({ ok: false, erreur: "rien",
+        message: "Il ne reste rien à régler sur ce paiement." }, 400);
+    }
+    if (reste < LIEN_MIN || reste > LIEN_MAX) {
+      return json({ ok: false, erreur: "montant",
+        message: `Le reste à régler doit être entre ${LIEN_MIN} et ${LIEN_MAX} euros.` }, 400);
+    }
+    /* "Séance photo grossesse du 12/12/2026" : le type vient du CRM, il est
+       remis en forme ici comme sur les factures. */
+    const type = String(corps.seanceType || "").trim().slice(0, 60);
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(String(corps.seanceDate || "")) ? String(corps.seanceDate) : "";
+    const seance = libelleSeance(type) + (date ? " du " + date.split("-").reverse().join("/") : "");
+    const lien = await creerLienSolde(store, {
+      clientId: corps.clientId, paiementId, prenom: corps.prenom, nom: corps.nom, email: corps.email,
+      seance, seanceType: type, seanceDate: date, total, regle, argument: corps.argument,
+    });
+    if (!lien) return json({ ok: false, erreur: "code" }, 500);
+    return json({ ok: true, lien: vuePublique(lien), url: adresseDuLien(lien.code) });
+  }
+
   /* ---------- annuler ---------- */
   if (corps.action === "annuler") {
     const code = normaliserCode(corps.code);
@@ -126,6 +175,43 @@ export default async (request) => {
       return json({ ok: false, erreur: "email", message: "Aucune adresse valable pour cette cliente." }, 400);
     }
     const lien = adresseDuLien(l.code);
+
+    /* Le solde d'une seance : un mail a lui, qui dit le montant et les deux
+       facons de regler. Le montant est relu dans le CRM, comme sur la page. */
+    if (estSolde(l)) {
+      let data = null;
+      try { data = await loadData(crmStore()); } catch (e) {}
+      const etat = etatSolde(l, data);
+      if (etat.dejaRegle) {
+        return json({ ok: false, erreur: "etat",
+          message: "Cette séance est déjà réglée en entier : le lien n'a plus lieu d'être." }, 400);
+      }
+      const seanceTxt = (l.solde && l.solde.seance) || "votre séance photo";
+      const html =
+        "<p>Bonjour " + esc(l.prenom) + " !</p>" +
+        "<p>Voici le lien pour régler le solde de votre séance.</p>" +
+        "<ul style=\"padding-left:18px;line-height:1.7\">" +
+          "<li>" + esc(seanceTxt) + " · " + enEuros(etat.total) + "</li>" +
+          "<li>Déjà réglé · " + enEuros(etat.regle) + "</li>" +
+          "<li><b>Reste à régler · " + enEuros(etat.reste) + "</b></li>" +
+        "</ul>" +
+        (etat.reste >= SOLDE_SEUIL_3X
+          ? "<p>Vous pouvez le régler en une fois par carte, ou en 3 fois sans frais avec Klarna : vous choisissez sur la page.</p>"
+          : "") +
+        "<p style=\"margin:22px 0\"><a href=\"" + lien + "\" style=\"background:#5E4430;color:#FAF4EA;padding:14px 26px;border-radius:999px;text-decoration:none;display:inline-block;font-weight:bold\">Régler le solde</a></p>" +
+        "<p style=\"font-size:13px;color:#888\">Le paiement se fait en ligne, de façon sécurisée. Votre facture vous sera envoyée automatiquement dès le règlement.</p>" +
+        "<p>Si le bouton ne fonctionne pas, copiez cette adresse dans votre navigateur :<br>" +
+        "<span style=\"font-size:13px\">" + lien + "</span></p>" +
+        "<p>Une question ? Répondez à cet email ou appelez le 06 47 76 54 17.</p>" +
+        "<p>À très vite<br>Matteo · Mybabyshoot</p>";
+      try {
+        await sendMail({ to: email, subject: "Le solde de votre séance · Mybabyshoot", html });
+      } catch (e) {
+        return json({ ok: false, erreur: "envoi", message: "L'envoi a échoué : " + (e.message || e) }, 502);
+      }
+      return json({ ok: true, envoyeA: email });
+    }
+
     /* Le mail ne refait pas l'argumentaire : c'est la page qui le porte, et
        Matt l'y a relu. Il dit juste ce qui l'attend, et quand il y a
        plusieurs marches il les nomme -- sinon le mail annoncerait un seul

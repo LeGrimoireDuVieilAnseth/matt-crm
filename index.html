@@ -9168,7 +9168,7 @@ function mergeCloud(cloud){
   }
   const del=new Set(DB.deleted||[]);
   ["clients","seances","paiements","taches","idees"].forEach(k=>{ DB[k]=(DB[k]||[]).filter(x=>x&&!del.has(x.id)); });
-  let added=0, majs=0, nouveaux=0;
+  let added=0, majs=0, nouveaux=0, soldes=0;
   ["clients","seances","paiements","taches","idees"].forEach(k=>{
     if(!Array.isArray(cloud[k])) return;
     const locaux=new Map((DB[k]||[]).map(x=>[x&&x.id,x]));
@@ -9182,9 +9182,18 @@ function mergeCloud(cloud){
          ecrase au prochain envoi, et une cliente qui venait de payer
          retombait en "Prospect". */
       if(k==="clients" && num(item.majServeur)>num(loc.majServeur)){ reprendreFicheServeur(loc,item); majs++; }
+      /* 27/11/2026 : un paiement que le SERVEUR a termine (le solde d'une
+         seance regle en ligne par lien). Meme raison : sans cette reprise,
+         le paiement resterait en "Acompte recu" ici, puis cette copie
+         ecraserait celle du serveur au prochain envoi. */
+      if(k==="paiements" && num(item.majServeur)>num(loc.majServeur)){
+        const avant=loc.statut;
+        reprendrePaiementServeur(loc,item); majs++;
+        if(avant!=="Solde" && loc.statut==="Solde") soldes++;
+      }
     });
   });
-  mergeCloud.majs=majs; mergeCloud.nouveaux=nouveaux;
+  mergeCloud.majs=majs; mergeCloud.nouveaux=nouveaux; mergeCloud.soldes=soldes;
   return added;
 }
 /* Rang d'un statut, pour ne prendre celui du serveur que s'il fait AVANCER
@@ -9209,6 +9218,24 @@ function reprendreFicheServeur(loc,srv){
     if((v==null||v==="") && srv[f]!=null && srv[f]!=="") loc[f]=srv[f];
   });
   if(num(srv.devisCount)>num(loc.devisCount)) loc.devisCount=srv.devisCount;
+  loc.majServeur=srv.majServeur;
+}
+/* Un paiement que le serveur a fait avancer : il encaisse, il ne reprend
+   jamais rien. On prend donc le statut seulement s'il avance, ce qui a ete
+   verse en plus, et les lignes de notes nouvelles ; le total, le libelle
+   et les dates restent ceux que Matt voit ici. */
+function reprendrePaiementServeur(loc,srv){
+  if(srv.soldeEnLigne) loc.soldeEnLigne=srv.soldeEnLigne;
+  if(srv.statut==="Solde") loc.statut="Solde";
+  else if(srv.statut==="Acompte recu" && loc.statut!=="Solde"){
+    if(num(srv.acompte)>num(loc.acompte)) loc.acompte=srv.acompte;
+    if(loc.statut==="En attente") loc.statut="Acompte recu";
+  }
+  if(srv.notes && srv.notes!==loc.notes){
+    const deja=new Set(String(loc.notes||"").split("\n").map(l=>l.trim()));
+    const neuves=String(srv.notes).split("\n").filter(l=>l.trim()&&!deja.has(l.trim()));
+    if(neuves.length) loc.notes=(loc.notes?loc.notes+"\n":"")+neuves.join("\n");
+  }
   loc.majServeur=srv.majServeur;
 }
 
@@ -9609,14 +9636,16 @@ document.addEventListener("visibilitychange",()=>{ if(!document.hidden && authed
 window.addEventListener("focus",()=>{ if(authed) pullMerge(); });
 setInterval(async ()=>{
   if(!CLOUD||applying||document.hidden||!authed) return;
-  mergeCloud.nouveaux=0; mergeCloud.majs=0;
+  mergeCloud.nouveaux=0; mergeCloud.majs=0; mergeCloud.soldes=0;
   await pullMerge();
   /* Ce qui arrive du site : des fiches nouvelles (demande, reservation, bon
      cadeau) ou une fiche existante mise a jour (elle vient de payer). Avant,
      tout etait annonce comme "prospect", meme une seance ou un paiement. */
-  const nv=mergeCloud.nouveaux||0, mj=mergeCloud.majs||0;
-  mergeCloud.nouveaux=0; mergeCloud.majs=0;
+  const nv=mergeCloud.nouveaux||0, mj=mergeCloud.majs||0, sd=mergeCloud.soldes||0;
+  mergeCloud.nouveaux=0; mergeCloud.majs=0; mergeCloud.soldes=0;
   if(nv) toast(nv+(nv>1?" nouvelles fiches":" nouvelle fiche")+" du site");
+  /* Le solde d'une seance regle par lien : on le dit en clair. */
+  else if(sd) toast(sd>1?sd+" soldes viennent d'être réglés en ligne":"Un solde vient d'être réglé en ligne");
   else if(mj) toast(mj>1?mj+" fiches mises à jour par le site":"Une fiche mise à jour par le site");
 },30000);
 function syncNow(){ if(!CLOUD){ setSyncMsg("Disponible seulement sur ton site en ligne."); return; } setSyncMsg("Récupération..."); cloudPull(); }
@@ -9936,13 +9965,30 @@ function blocLiensPaiement(c){
   if(c.brand==="maison-lumiere") return "";
   const liste=(liensCache&&liensCache[c.id])||null;
   let h=`<div class="grouplab" style="margin:16px 2px 8px">Liens de paiement</div>`;
+  /* Le solde d'une seance (27/11/2026) : une carte par paiement sur lequel
+     il reste quelque chose a encaisser, tant qu'aucun lien n'est deja parti
+     pour lui. C'est le cas le plus frequent, il passe donc avant le reste. */
+  if(liste!==null && c.brand==="mybabyshoot"){
+    paiementsASolder(c.id).forEach(p=>{
+      if(liste.some(l=>l.type==="solde"&&l.statut==="attente"&&l.paiementId===p.id)) return;
+      h+=`<div class="card" style="padding:12px 15px;margin-bottom:8px">
+        <div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline">
+          <b style="font-size:14px">Reste à régler sur sa séance</b><b style="white-space:nowrap">${euros(resteDu(p))}</b>
+        </div>
+        <div style="font-size:12px;color:var(--ink-3);margin-top:3px">${esc(texteSeancePaiement(p))} · ${euros(num(p.total))}, déjà réglé ${euros(versePaiement(p))}</div>
+        <button class="btn sm wide" style="margin-top:10px" onclick="openLienSolde('${c.id}','${p.id}')">
+          <svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 10h18"/></svg>
+          Lien pour régler le solde${resteDu(p)>=SOLDE_SEUIL_3X?" · carte ou 3 fois":""}</button>
+      </div>`;
+    });
+  }
   if(liste===null){
     h+=`<div class="card" style="padding:12px 15px;font-size:13px;color:var(--ink-3)">Chargement…</div>`;
     setTimeout(()=>chargerLiens(c.id),0);
   }else if(!liste.length){
     h+=`<div class="card" style="padding:12px 15px;font-size:13px;color:var(--ink-3);line-height:1.5">
-      Aucun lien pour l'instant. Sers-t'en pour un complément de formule, des tirages en plus,
-      ou un déplacement.</div>`;
+      Aucun lien pour l'instant. Sers-t'en pour le solde d'une séance, un complément de formule,
+      des tirages en plus, ou un déplacement.</div>`;
   }else{
     h+=liste.map(l=>{
       /* Un lien peut porter plusieurs marches. Tant que rien n'est réglé on
@@ -9950,24 +9996,36 @@ function blocLiensPaiement(c){
          le webhook a remplacé montant et libellé par ce qu'elle a pris. */
       const nbOpts=Number(l.options||1);
       const multi=nbOpts>1 && l.statut==="attente";
-      const montantTxt=multi?nbOpts+" choix · dès "+l.montant+" €":l.montant+" €";
       const prenomC=(c.name||"").split(" ")[0];
-      const smsTexte=multi
+      /* Un lien de solde suit le paiement : son montant est ce qui reste
+         du a cet instant, et il n'a plus lieu d'etre si la seance a ete
+         reglee autrement (au studio). */
+      const solde=l.type==="solde";
+      const pSolde=solde?DB.paiements.find(x=>x.id===l.paiementId):null;
+      const resteSolde=pSolde?resteDu(pSolde):num(l.montant);
+      const caduc=solde && l.statut==="attente" && !!pSolde && resteSolde<=0;
+      const montantTxt=solde?(l.statut==="attente"?euros(resteSolde):euros(l.montant))
+        :multi?nbOpts+" choix · dès "+l.montant+" €":l.montant+" €";
+      const smsTexte=solde
+        ? "Bonjour "+prenomC+", voici le lien pour régler le solde de votre séance ("+euros(resteSolde)+")"
+          +(resteSolde>=SOLDE_SEUIL_3X?", en une fois par carte ou en 3 fois sans frais":"")+" : "+l.url
+        : multi
         ? "Bonjour "+prenomC+", voici les possibilités dont on a parlé : "+l.url
         : "Bonjour "+prenomC+", voici le lien pour régler "+l.libelle+" ("+l.montant+" €) : "+l.url;
       const etat=l.statut==="paye"?`<span class="badge ok">réglé</span>`
                 :l.statut==="annule"?`<span class="badge neutral">annulé</span>`
+                :caduc?`<span class="badge neutral">plus utile : séance déjà réglée</span>`
                 :`<span class="badge warn">en attente</span>`;
       const quand=new Date(l.createdAt||Date.now()).toLocaleDateString("fr-FR");
       return `<div class="card" style="padding:12px 15px;margin-bottom:8px">
         <div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline">
           <b style="font-size:14px">${esc(l.libelle)}</b><b style="white-space:nowrap">${esc(montantTxt)}</b>
         </div>
-        <div style="font-size:12px;color:var(--ink-3);margin-top:3px">${etat} · créé le ${quand}</div>
+        <div style="font-size:12px;color:var(--ink-3);margin-top:3px">${etat} · créé le ${quand}${solde&&l.statut==="attente"&&!caduc?" · carte"+(resteSolde>=SOLDE_SEUIL_3X?" ou 3 fois sans frais":""):""}</div>
         ${l.statut==="attente"?`<div style="display:flex;gap:7px;flex-wrap:wrap;margin-top:9px">
-          <button class="btn ghost" style="padding:6px 10px;font-size:12.5px" onclick="copierLien('${esc(l.url)}')">Copier le lien</button>
+          ${caduc?"":`<button class="btn ghost" style="padding:6px 10px;font-size:12.5px" onclick="copierLien('${esc(l.url)}')">Copier le lien</button>
           ${c.email?`<button class="btn ghost" style="padding:6px 10px;font-size:12.5px" onclick="envoyerLienMail('${l.code}','${c.id}')">Envoyer par mail</button>`:""}
-          ${c.tel?`<a class="btn ghost" style="padding:6px 10px;font-size:12.5px" href="sms:${esc(c.tel.replace(/\s/g,''))}?&body=${encodeURIComponent(smsTexte)}">Envoyer par SMS</a>`:""}
+          ${c.tel?`<a class="btn ghost" style="padding:6px 10px;font-size:12.5px" href="sms:${esc(c.tel.replace(/\s/g,''))}?&body=${encodeURIComponent(smsTexte)}">Envoyer par SMS</a>`:""}`}
           <button class="btn ghost" style="padding:6px 10px;font-size:12.5px;color:var(--danger)" onclick="annulerLien('${l.code}','${c.id}')">Annuler</button>
         </div>`:""}
       </div>`;
@@ -9987,8 +10045,145 @@ async function chargerLiens(clientId){
     const j=await r.json();
     liensCache=liensCache||{};
     liensCache[clientId]=(j&&j.liens)||[];
+    await rattraperSoldesRegles(liensCache[clientId]);
   }catch(e){ liensCache=liensCache||{}; liensCache[clientId]=[]; }
   if(document.querySelector("#fiche.view.active")) openFiche(clientId);
+}
+
+/* =====================================================================
+   LE SOLDE D'UNE SEANCE, REGLE EN LIGNE (27/11/2026)
+
+   Un client a verse son acompte et veut finir de regler sa seance avant
+   le jour J, en 3 fois sans frais. Matt cree ici un lien de solde : sur la
+   page, deux boutons, tout regler par carte ou en 3 fois avec Klarna.
+
+   Ce lien ne vend rien : il termine un paiement qui existe deja. Quand il
+   est regle, le serveur passe CE paiement en "Solde" (pas de recette en
+   double) et envoie la facture de solde, celle que le mail galerie
+   retrouvera ensuite. Le detail est dans netlify/mbs-liens.mjs.
+   ===================================================================== */
+/* Le 3 fois sur un solde : meme valeur que SOLDE_SEUIL_3X du serveur, qui
+   tranche de toute facon au moment du clic. */
+const SOLDE_SEUIL_3X = 100;
+
+/* Les paiements d'une cliente sur lesquels il reste a encaisser. */
+function paiementsASolder(clientId){
+  return (DB.paiements||[])
+    .filter(p=>p&&p.clientId===clientId&&p.brand==="mybabyshoot"&&p.statut!=="Solde"&&num(p.acompte)>0&&resteDu(p)>0)
+    .sort((a,b)=>String(b.date||"").localeCompare(String(a.date||"")));
+}
+/* La seance que ce paiement regle : celle de la meme reservation, sinon
+   celle dont la date est l'echeance du solde, sinon la plus recente. */
+function seanceDuPaiement(p){
+  const ss=(DB.seances||[]).filter(s=>s&&s.clientId===p.clientId&&s.type!=="Indispo"&&s.status!=="Annulee");
+  return ss.find(s=>p.stripeSession&&s.stripeSession===p.stripeSession)
+      || ss.find(s=>p.dueDate&&s.date===p.dueDate)
+      || ss.slice().sort((a,b)=>String(b.date||"").localeCompare(String(a.date||"")))[0] || null;
+}
+function texteSeancePaiement(p){
+  const s=seanceDuPaiement(p);
+  if(!s) return p.label||"Séance";
+  return (acc(s.type)||"Séance")+(s.date?" du "+String(s.date).split("-").reverse().join("/"):"");
+}
+/* "100 €" quand le total tombe juste sur trois, "environ 117 €" sinon : le
+   decoupage exact est celui de Klarna. */
+function mensualiteSolde(reste){
+  const cents=Math.round(reste*100);
+  return cents%3===0?euros(cents/300):"environ "+euros(Math.round(reste/3));
+}
+
+function openLienSolde(clientId,paiementId){
+  const c=clientById(clientId); if(!c) return;
+  if(!CLOUD){ alert("Disponible seulement en ligne."); return; }
+  const p=DB.paiements.find(x=>x.id===paiementId);
+  if(!p||resteDu(p)<=0){ toast("Il ne reste rien à régler sur ce paiement"); return; }
+  const reste=resteDu(p), total=num(p.total), regle=versePaiement(p);
+  const avec3x=reste>=SOLDE_SEUIL_3X;
+  const prenom=prenomDe(c.name);
+  const texte=avec3x
+    ? "Voici le lien pour régler le solde de votre séance.\n\nVous pouvez tout régler par carte, ou payer en 3 fois sans frais avec Klarna."
+    : "Voici le lien pour régler le solde de votre séance.";
+  const h=`<h2>Faire régler le solde en ligne</h2>
+    <div class="hint" style="margin-bottom:14px">Pour <b>${esc(c.name||"")}</b>${c.email?" · "+esc(c.email):""}</div>
+    <div class="card" style="margin:0 0 14px">
+      ${kv("Séance",esc(texteSeancePaiement(p)))}
+      ${kv("Total",euros(total))}
+      ${kv("Déjà réglé",euros(regle))}
+      ${kv("Reste à régler",`<b>${euros(reste)}</b>`)}
+    </div>
+    <div style="font-size:13.5px;color:var(--ink-2);line-height:1.55;margin:0 0 14px">
+      ${avec3x
+        ? `Sur la page, ${esc(prenom)||"la cliente"} verra deux boutons :
+           <b>Tout régler par carte · ${euros(reste)}</b> et
+           <b>Régler en 3 fois sans frais</b> (3 × ${mensualiteSolde(reste)}, avec Klarna).`
+        : `Sur la page, ${esc(prenom)||"la cliente"} verra un bouton <b>Tout régler par carte · ${euros(reste)}</b>.
+           Le 3 fois n'est proposé qu'à partir de ${SOLDE_SEUIL_3X} €.`}
+    </div>
+    <div class="field"><label>Le texte affiché sur la page</label>
+      <textarea id="lsTexte" rows="4" style="font-size:14px;line-height:1.55">${esc(texte)}</textarea>
+      <div class="hint">La page dit déjà « Bonjour ${esc(prenom)||"…"} ! » juste au-dessus.</div>
+    </div>
+    <div class="hint" style="margin-bottom:12px;line-height:1.55">
+      Dès le règlement : ce paiement passe tout seul en <b>Soldé</b>, la facture de solde part par mail,
+      et tu reçois une notification. Si tu encaisses le solde au studio entre-temps, le lien ne fait plus rien payer.
+    </div>
+    <button class="btn wide" id="lsGo" onclick="validerLienSolde('${c.id}','${p.id}')">Créer le lien</button>`;
+  openModal(h);
+}
+
+async function validerLienSolde(clientId,paiementId){
+  const c=clientById(clientId); if(!c) return;
+  const p=DB.paiements.find(x=>x.id===paiementId);
+  if(!p||resteDu(p)<=0){ toast("Il ne reste rien à régler sur ce paiement"); return; }
+  const s=seanceDuPaiement(p);
+  const b=document.getElementById("lsGo");
+  b.disabled=true; b.textContent="Création…";
+  try{
+    const r=await fetch(LIEN_API,{method:"POST",headers:apiHeaders(true),
+      body:JSON.stringify({action:"creer-solde",clientId,paiementId,
+        total:num(p.total),regle:versePaiement(p),
+        seanceType:s?(s.type||""):"",seanceDate:s?(s.date||""):"",
+        argument:(document.getElementById("lsTexte").value||"").trim(),
+        prenom:prenomDe(c.name),nom:c.name||"",email:c.email||""})});
+    if(r.status===401){ handleUnauthorized(); return; }
+    const j=await r.json();
+    if(!j||!j.ok){ alert(j&&j.message?j.message:"Création impossible."); b.disabled=false; b.textContent="Créer le lien"; return; }
+    liensCache=null;
+    closeModal();
+    toast("Lien du solde créé et copié");
+    copierLien(j.url);
+    openFiche(clientId);
+  }catch(e){
+    alert("Erreur réseau, le lien n'a pas été créé.");
+    b.disabled=false; b.textContent="Créer le lien";
+  }
+}
+
+/* Filet de securite. Le serveur passe le paiement en "Solde" des que le
+   lien est regle, et ce CRM le reprend a la synchronisation suivante
+   (reprendrePaiementServeur). Si un appareil reste ouvert sur une version
+   d'avant a renvoye sa copie entre-temps, le changement a pu etre ecrase :
+   le lien, lui, dit toujours "regle". On relit donc le cloud, et si le
+   paiement n'a toujours pas suivi, on le termine ici. */
+async function rattraperSoldesRegles(liste){
+  const manque=()=>(liste||[]).filter(l=>{
+    if(l.type!=="solde"||l.statut!=="paye"||!l.paiementId) return false;
+    const p=DB.paiements.find(x=>x.id===l.paiementId);
+    return !!p && p.statut!=="Solde" && !(p.soldeEnLigne&&p.soldeEnLigne.lienCode===l.code);
+  });
+  if(!manque().length) return;
+  try{ await pullMerge(); }catch(e){}
+  const reste=manque();
+  if(!reste.length) return;
+  reste.forEach(l=>{
+    const p=DB.paiements.find(x=>x.id===l.paiementId);
+    const paye=num(l.montant), jour=new Date(l.paidAt||Date.now());
+    if(resteDu(p)<=paye+0.005) p.statut="Solde";
+    else { p.acompte=String(num(p.acompte)+paye); p.statut="Acompte recu"; }
+    p.notes=(p.notes?p.notes+"\n":"")+"Solde de "+euros(paye)+" réglé en ligne le "+jour.toLocaleDateString("fr-FR")+" par lien de paiement.";
+    p.soldeEnLigne={montant:paye,le:jour.toISOString().slice(0,10),lienCode:l.code};
+  });
+  saveDB();
 }
 
 /* ---------- Le catalogue des montees en gamme ----------
@@ -10735,6 +10930,9 @@ function factureDejaEnvoyee(c){
     .sort((a,b)=>String(b.factureEnvoyee.date).localeCompare(String(a.factureEnvoyee.date)))[0];
   if(s) return {date:s.factureEnvoyee.date, numero:s.factureEnvoyee.numero||""};
   if(c.mailFinal && c.mailFinal.date && c.mailFinal.facture) return {date:c.mailFinal.date, numero:c.mailFinal.facture};
+  /* Ou toute seule, quand le solde a ete regle en ligne par lien. */
+  const pl=(DB.paiements||[]).find(p=>p&&p.clientId===c.id&&p.soldeEnLigne&&p.soldeEnLigne.facture);
+  if(pl) return {date:pl.soldeEnLigne.le, numero:pl.soldeEnLigne.facture};
   return null;
 }
 
@@ -10980,14 +11178,25 @@ function blocFactureSolde(s){
       chez la personne qui a acheté le bon, le jour de l'achat.</div>`;
   }
   const solde=num(p.total)-num(p.acompte);
-  const deja=s.factureEnvoyee;
+  /* Le solde regle en ligne par lien : la facture est deja partie toute
+     seule, le serveur l'a note sur le paiement. On le dit, et le bouton
+     devient "Renvoyer" (la meme facture, sans nouveau numero). */
+  const enLigne=(p.soldeEnLigne&&p.soldeEnLigne.facture&&p.statut==="Solde")?p.soldeEnLigne:null;
+  const deja=s.factureEnvoyee||(enLigne?{date:enLigne.le,numero:enLigne.facture}:null);
   let h="";
   if(deja&&deja.date){
     h+=`<div class="card" style="margin-top:6px;padding:12px 15px">
       <div style="display:flex;align-items:center;gap:9px;color:var(--ok);font-size:13.5px;font-weight:600">
-        <svg viewBox="0 0 24 24" style="width:17px;height:17px;stroke:currentColor;stroke-width:2;fill:none;stroke-linecap:round;stroke-linejoin:round"><path d="M20 6L9 17l-5-5"/></svg>
-        Facture ${esc(deja.numero||"")} envoyée le ${fmtDate(deja.date.slice(0,10))}</div>
+        <svg viewBox="0 0 24 24" style="flex:0 0 17px;width:17px;height:17px;stroke:currentColor;stroke-width:2;fill:none;stroke-linecap:round;stroke-linejoin:round"><path d="M20 6L9 17l-5-5"/></svg>
+        ${enLigne&&!s.factureEnvoyee?"Solde réglé en ligne · facture":"Facture"} ${esc(deja.numero||"")} envoyée le ${fmtDate(deja.date.slice(0,10))}</div>
     </div>`;
+  }
+  /* Rien d'encaisse en plus de l'acompte : on peut lui faire regler le
+     solde en ligne, par carte ou en 3 fois (voir openLienSolde). */
+  if(p.statut!=="Solde" && num(p.acompte)>0 && resteDu(p)>0 && !(deja&&deja.date)){
+    h+=`<button class="btn ghost wide" style="margin-top:6px" onclick="closeModal();openLienSolde('${c.id}','${p.id}')">
+      <svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 10h18"/></svg>
+      Faire régler le solde en ligne (${euros(resteDu(p))})</button>`;
   }
   h+=`<button class="btn ${deja&&deja.date?"ghost":""} wide" style="margin-top:6px" onclick="envoyerFactureSolde('${s.id}')">
     <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 15h6M9 11h3"/></svg>

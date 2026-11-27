@@ -15,7 +15,7 @@ import { sendMail } from "../mbs-mail.mjs";
 import { makeInvoicePdf, makeGiftInvoicePdf, makeFinalInvoicePdf, makeComplementInvoicePdf, nextInvoiceNumber, saveInvoice, lignesSeance } from "../mbs-invoice.mjs";
 import { galerieStore, lireGalerie, enregistrer as enregistrerGalerie, texteSelection } from "../mbs-galeries.mjs";
 import { lienStore, normaliserCode, majIndex, optionChoisie, titreChoisi,
-         panierDeSession } from "../mbs-liens.mjs";
+         panierDeSession, estSolde, etatSolde, enEuros } from "../mbs-liens.mjs";
 import { resumePanier, TAILLES } from "../mbs-panier.mjs";
 import { couponStore, consumeCoupon, prettyCode, prettyGift, createGiftCoupon, frDateShort } from "../mbs-coupons.mjs";
 /* Le courrier du bon cadeau vit dans son propre module : le CRM peut lui
@@ -115,6 +115,10 @@ async function traiterLien(session, md, { compte = "mybabyshoot" } = {}) {
      marque : le compte Matt la Photo ne regle pas un lien Mybabyshoot, et
      inversement. */
   if ((lien.marque || "mybabyshoot") !== compte) return;
+
+  /* Le solde d'une seance n'est pas un complement : il ne cree pas de
+     recette de plus, il termine un paiement qui existe deja. */
+  if (estSolde(lien)) return traiterSolde(session, md, lien, lstore, code);
 
   const now = Date.now();
   const montant = Math.round((session.amount_total || 0) / 100) || Number(md.montant) || 0;
@@ -276,6 +280,162 @@ async function traiterLien(session, md, { compte = "mybabyshoot" } = {}) {
         to: email, subject: "Votre règlement · " + marque.nom, html, marque: marque.cle,
         attachments: invPdf
           ? [{ filename: "Facture-" + (invNum || "complement") + ".pdf", content: invPdf, contentType: "application/pdf" }]
+          : []
+      });
+    } catch (e) {}
+  }
+}
+
+/* LE SOLDE D'UNE SEANCE, REGLE PAR LIEN (27/11/2026)
+
+   Une cliente avait verse son acompte ; Matt lui a envoye un lien pour
+   finir de regler, par carte ou en 3 fois avec Klarna. Quand elle a paye :
+
+   - le paiement d'ORIGINE passe en "Solde" dans le CRM. Pas de ligne de
+     recette en plus : le total de la seance est deja compte dans ce
+     paiement, une seconde ligne le compterait deux fois et le reste du
+     resterait affiche ;
+   - la facture de solde part, la meme que celle du studio (kind "solde").
+     Le mail galerie la retrouvera par l'adresse de la fiche et la joindra,
+     sans emettre un second numero ;
+   - majServeur est pose sur le paiement : sans lui, un CRM ouvert sur un
+     autre appareil renverrait sa copie et effacerait le changement.
+
+   Deux cas tordus, traites sans perdre d'argent ni de trace : le paiement
+   a disparu du CRM, ou Matt l'avait deja note solde (elle a peut-etre paye
+   deux fois). On enregistre alors une ligne a part et un rappel a
+   verifier, avec une facture de reglement simple. */
+async function traiterSolde(session, md, lien, lstore, code) {
+  const now = Date.now();
+  const montant = Math.round(session.amount_total || 0) / 100 || Number(md.montant) || 0;
+  const troisFois = String(session.payment_method_types || "").includes("klarna");
+  const dateStr = new Date(now).toLocaleDateString("fr-FR");
+  const jour = new Date(now).toISOString().slice(0, 10);
+  const marque = marqueDe(BRAND);
+  const garde = lien.solde || {};
+  const seance = garde.seance || "Séance photo";
+  const nom = lien.nom || [md.prenom, md.nom].filter(Boolean).join(" ").trim() || "Cliente";
+  /* L'adresse de la fiche d'abord : c'est par elle que le mail galerie
+     recherchera cette facture plus tard. */
+  const email = (lien.email || md.email || session.customer_email || "").trim();
+
+  const store = crmStore();
+  let data = null;
+  try { data = await loadData(store); } catch (e) {}
+  const p = data ? (data.paiements || []).find(x => x && x.id === lien.paiementId) : null;
+  /* L'etat du paiement AVANT ce reglement. */
+  const etat = etatSolde(lien, data);
+  const normal = !!p && !etat.dejaRegle;
+  const complet = normal && (etat.regle + montant) >= etat.total - 0.005;
+
+  let invNum = null, invPdf = null;
+  try {
+    invNum = await nextInvoiceNumber(marque.serieFactures);
+    if (complet) {
+      invPdf = await makeFinalInvoicePdf({
+        number: invNum, dateStr, client: { name: nom, email },
+        typeLabel: garde.type || "Séance",
+        seanceDateFr: garde.date ? frDate(garde.date) : "",
+        /* "Solde regle" doit etre ce qui vient d'etre encaisse, au centime. */
+        total: etat.total, acompte: Math.max(0, etat.total - montant),
+        enseigne: marque.nom, email: marque.email(), tel: marque.tel
+      });
+    } else {
+      invPdf = await makeComplementInvoicePdf({
+        number: invNum, dateStr, client: { name: nom, email },
+        libelle: "Règlement · " + seance, lignes: null, adresse: null, montant, troisFois,
+        enseigne: marque.nom, email: marque.email(), tel: marque.tel
+      });
+    }
+    await saveInvoice({
+      number: invNum, kind: complet ? "solde" : "complement", pdf: invPdf,
+      client: { name: nom, email }, montant, dateStr,
+      detail: ("Solde - " + seance).slice(0, 300) + " (lien " + code + ")"
+    });
+  } catch (e) { invNum = null; invPdf = null; }
+
+  try {
+    if (data) {
+      const dejaNote = (data.paiements || []).some(x => x &&
+        (x.stripeSession === session.id || (x.soldeEnLigne && x.soldeEnLigne.session === session.id)));
+      if (!dejaNote) {
+        const ligne = "Solde de " + enEuros(montant) + " réglé en ligne le " + dateStr
+          + " par lien de paiement" + (troisFois ? ", en 3 fois avec Klarna" : "") + "."
+          + (invNum ? " Facture " + invNum + "." : "");
+        if (normal) {
+          if (complet) p.statut = "Solde";
+          else {
+            /* Le total a ete releve apres l'envoi du lien : elle a regle
+               moins que ce qui reste. On ajoute a ce qui est deja verse. */
+            p.acompte = String(Math.round((etat.regle + montant) * 100) / 100);
+            p.statut = "Acompte recu";
+          }
+          p.notes = (p.notes ? p.notes + "\n" : "") + ligne;
+          p.soldeEnLigne = { montant, le: jour, lienCode: code, troisFois,
+                             facture: invNum || "", session: session.id };
+          p.majServeur = now;
+        } else {
+          data.paiements.push({
+            id: uid(), brand: marque.cle, clientId: lien.clientId || "",
+            label: ("Solde réglé en ligne · " + seance).slice(0, 120),
+            total: String(montant), acompte: String(montant), statut: "Solde",
+            date: jour, dueDate: "",
+            notes: ligne + "\n" + (p
+              ? "Le paiement de la séance était déjà noté soldé : à vérifier, elle a peut-être réglé deux fois."
+              : "Le paiement de la séance n'a pas été retrouvé dans le CRM : à rapprocher à la main."),
+            stripeSession: session.id, invoiceNumber: invNum || "", lienCode: code
+          });
+          data.taches = data.taches || [];
+          data.taches.push({
+            id: uid(), done: false, priority: "Haute", clientId: lien.clientId || "",
+            title: "Solde réglé en ligne à vérifier : " + nom, dueDate: jour,
+            notes: nom + " a réglé " + enEuros(montant) + " par le lien du solde (" + seance + ")."
+              + (p ? "\nOr ce paiement était déjà noté soldé dans le CRM : vérifie qu'elle n'a pas payé deux fois, et rembourse sur Stripe si besoin."
+                   : "\nLe paiement d'origine est introuvable dans le CRM : une ligne à part a été ajoutée, à rapprocher à la main."),
+            stripeSession: session.id, lienCode: code
+          });
+        }
+        data.t = now;
+        await store.setJSON("data", data);
+      }
+    }
+  } catch (e) {}
+
+  lien.statut = "paye"; lien.paidAt = now; lien.sessionId = session.id;
+  lien.invoiceNumber = invNum || "";
+  lien.choix = { id: "", titre: lien.libelle, montant };
+  lien.montant = montant;
+  try { await lstore.setJSON("l-" + code, lien); } catch (e) {}
+  await majIndex(lstore, code, { statut: "paye", paidAt: now, montant });
+
+  try {
+    await notifyAll("Solde réglé · " + enEuros(montant),
+      nom + " · " + seance + (troisFois ? " · en 3 fois avec Klarna" : "")
+      + (normal ? (complet ? " · séance soldée." : ".") : " · à vérifier."), "/");
+  } catch (e) {}
+
+  if (email) {
+    const aVenir = !!garde.date && garde.date >= jour;
+    const html =
+      "<p>Bonjour " + esc(lien.prenom || md.prenom || "") + " !</p>" +
+      "<p>Votre règlement de <b>" + enEuros(montant) + "</b> est bien enregistré"
+        + (troisFois ? ", en 3 fois sans frais avec Klarna" : "") + ".</p>" +
+      (complet
+        ? "<p>Votre séance est maintenant réglée en totalité"
+          + (aVenir ? " : il n'y aura rien à régler le jour de la séance." : ".") + "</p>"
+          + "<ul style=\"padding-left:18px;line-height:1.7\">"
+          + "<li>" + esc(seance) + " · " + enEuros(etat.total) + "</li>"
+          + "<li>Déjà réglé avant · " + enEuros(Math.max(0, etat.total - montant)) + "</li>"
+          + "<li><b>Solde réglé aujourd'hui · " + enEuros(montant) + "</b></li></ul>"
+        : "<p>" + esc(seance) + "</p>") +
+      (invPdf ? "<p>Votre facture est en pièce jointe.</p>" : "") +
+      "<p>Une question ? Répondez à cet email" + (marque.tel ? " ou appelez le " + marque.tel : "") + ".</p>" +
+      "<p>À très vite<br>" + esc(marque.signature) + "</p>";
+    try {
+      await sendMail({
+        to: email, subject: "Votre séance est réglée · " + marque.nom, html, marque: marque.cle,
+        attachments: invPdf
+          ? [{ filename: "Facture-" + (invNum || "solde") + ".pdf", content: invPdf, contentType: "application/pdf" }]
           : []
       });
     } catch (e) {}

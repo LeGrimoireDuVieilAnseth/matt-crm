@@ -2,6 +2,9 @@
 // Les liens de paiement : ce qu'une cliente peut encore regler apres sa
 // seance, envoye par SMS ou par mail.
 //
+// Et, depuis le 27/11/2026, le SOLDE d'une seance (voir plus bas, "LE
+// SOLDE D'UNE SEANCE") : meme code, meme page, mais rien a choisir.
+//
 // DEUX CHOSES SUR UNE MEME PAGE
 // 1. Les montees en gamme : passer en Confort, en Prestige... On n'en prend
 //    qu'UNE, forcement : on ne passe pas a la fois en Confort et en
@@ -156,7 +159,9 @@ export function titreChoisi(lien, md) {
 
 /* Ce que la page publique a le droit de savoir. Surtout pas l'email ni le
    nom de famille : le lien peut etre transfere, ou lu par-dessus l'epaule. */
-export function vuePublique(l) {
+export function vuePublique(l, etat) {
+  /* Le solde d'une seance : une page a part, sans marches ni comptoir. */
+  if (estSolde(l)) return vueSolde(l, etat);
   const options = optionsDe(l);
   const extras = extrasDe(l);
   const premiere = options[0] || null;
@@ -189,6 +194,137 @@ export function vuePublique(l) {
   };
 }
 
+/* Un code que personne ne porte encore. */
+async function codeLibre(store) {
+  for (let i = 0; i < 8; i++) {
+    const essai = makeCode(8);
+    const deja = await store.get("l-" + essai, { type: "json" }).catch(() => null);
+    if (!deja) return essai;
+  }
+  return "";
+}
+
+/* =====================================================================
+   LE SOLDE D'UNE SEANCE (27/11/2026)
+
+   Une cliente a verse son acompte et veut finir de regler sa seance en
+   ligne, d'un coup par carte ou en 3 fois avec Klarna. Ce lien-la ne vend
+   rien de nouveau : il encaisse ce qui reste du sur un paiement qui existe
+   deja dans le CRM (paiementId).
+
+   LE MONTANT EST RELU DANS LE CRM A CHAQUE FOIS. Entre l'envoi du lien et
+   le clic, Matt a pu encaisser le solde au studio, ou corriger le total :
+   la page et la session Stripe repartent toujours du paiement tel qu'il
+   est a cet instant (etatSolde). Ce que le lien garde en memoire (solde.
+   total, solde.regle) ne sert que si le paiement est introuvable.
+
+   Une fois regle, le webhook ne cree PAS une ligne de recette de plus : il
+   passe le paiement d'origine en "Solde", sinon le reste du resterait
+   affiche a cote d'une recette en double.
+   ===================================================================== */
+
+/* Le 3 fois sur un solde. Plus bas que pour un complement (150) : le plus
+   petit solde d'une seance est de 100 euros (Essentielle de Noel a 190,
+   moins l'acompte de 90), et c'est justement pour l'etaler qu'on envoie ce
+   lien. */
+export const SOLDE_SEUIL_3X = 100;
+
+export const estSolde = (lien) => !!(lien && lien.type === "solde");
+
+/* Les montants du CRM sont saisis a la main : "390", "390,50", " 390 ". */
+const nombre = (v) => {
+  const n = parseFloat(String(v == null ? "" : v).replace(/\s/g, "").replace(",", "."));
+  return Number.isFinite(n) ? n : 0;
+};
+const centimes = (n) => Math.round(nombre(n) * 100) / 100;
+/* "390 €", ou "390,50 €" quand il y a des centimes. */
+export const enEuros = (n) =>
+  (Number.isInteger(centimes(n)) ? String(centimes(n)) : centimes(n).toFixed(2).replace(".", ",")) + " €";
+
+/* Ce qui reste du, lu dans les donnees du CRM. data peut manquer (CRM
+   injoignable) : on retombe alors sur ce que le lien a note a sa creation. */
+export function etatSolde(lien, data) {
+  const garde = (lien && lien.solde) || {};
+  const p = (data && Array.isArray(data.paiements))
+    ? data.paiements.find(x => x && x.id === lien.paiementId) : null;
+  if (!p) {
+    const total = centimes(garde.total), regle = centimes(garde.regle);
+    return { trouve: false, total, regle, reste: Math.max(0, centimes(total - regle)), dejaRegle: false };
+  }
+  const total = centimes(p.total);
+  const regle = p.statut === "Solde" ? total : Math.min(total, centimes(p.acompte));
+  const reste = Math.max(0, centimes(total - regle));
+  return { trouve: true, total, regle, reste, dejaRegle: reste <= 0 };
+}
+
+/* Le panier presente a Stripe : une seule ligne, le reste a regler. */
+export function panierSolde(lien, etat) {
+  const seance = (lien.solde && lien.solde.seance) || "Votre séance photo";
+  return {
+    lignes: [{
+      libelle: "Solde · " + seance,
+      detail: "Total " + enEuros(etat.total) + ", déjà réglé " + enEuros(etat.regle),
+      montant: etat.reste
+    }],
+    total: etat.reste, erreurs: []
+  };
+}
+
+function vueSolde(l, etat) {
+  const e = etat || etatSolde(l, null);
+  const seance = (l.solde && l.solde.seance) || "Votre séance photo";
+  const proposer3x = !e.dejaRegle && e.reste >= SOLDE_SEUIL_3X;
+  return {
+    code: l.code, prenom: l.prenom || "", statut: l.statut, type: "solde",
+    argument: l.argument || "",
+    solde: { seance, total: e.total, regle: e.regle, reste: e.reste,
+             dejaRegle: !!e.dejaRegle, troisFois: proposer3x },
+    options: [], extras: normaliserExtras(null), grille: null, seuil3x: SOLDE_SEUIL_3X,
+    /* Pour une page restee ouverte ou gardee en cache, qui ne connait pas
+       encore le solde : elle affichera une seule chose a regler. */
+    libelle: "Solde · " + seance, montant: e.reste, gains: [], troisFois: proposer3x,
+  };
+}
+
+export async function creerLienSolde(store, { clientId, paiementId, prenom, nom, email,
+                                              seance, seanceType = "", seanceDate = "",
+                                              total, regle, argument = "", now = Date.now() }) {
+  const t = centimes(total), r = Math.max(0, centimes(regle));
+  const reste = centimes(t - r);
+  if (!paiementId || !(reste >= LIEN_MIN) || reste > LIEN_MAX) return null;
+
+  const code = await codeLibre(store);
+  if (!code) return null;
+
+  const texteSeance = String(seance || "Séance photo").trim().slice(0, 120);
+  const lien = {
+    code, type: "solde",
+    clientId: String(clientId || ""), paiementId: String(paiementId),
+    prenom: String(prenom || "").slice(0, 40),
+    nom: String(nom || "").slice(0, 80),
+    email: String(email || "").slice(0, 120),
+    solde: { seance: texteSeance, type: String(seanceType || "").slice(0, 60),
+             date: String(seanceDate || "").slice(0, 10), total: t, regle: r },
+    options: [], extras: normaliserExtras(null),
+    montant: reste, libelle: "Solde · " + texteSeance,
+    argument: String(argument || "").trim().slice(0, 1400), gains: [],
+    statut: "attente", choix: null, paniers: {},
+    createdAt: now, paidAt: 0, sessionId: "", invoiceNumber: "",
+  };
+  await store.setJSON("l-" + code, lien);
+
+  try {
+    const idx = (await store.get("liens", { type: "json" })) || [];
+    idx.unshift({ code, clientId: lien.clientId, nom: lien.nom, montant: reste,
+                  libelle: lien.libelle, options: 1, extras: false,
+                  type: "solde", paiementId: lien.paiementId,
+                  statut: "attente", createdAt: now });
+    await store.setJSON("liens", idx.slice(0, 300));
+  } catch (e) {}
+
+  return lien;
+}
+
 export async function creerLien(store, { clientId, prenom, nom, email, montant, libelle,
                                          argument = "", gains = [], options = [], extras = {},
                                          now = Date.now() }) {
@@ -198,12 +334,7 @@ export async function creerLien(store, { clientId, prenom, nom, email, montant, 
      un panier. */
   if (!marches.length && !aDesExtras(sup)) return null;
 
-  let code = "";
-  for (let i = 0; i < 8; i++) {
-    const essai = makeCode(8);
-    const deja = await store.get("l-" + essai, { type: "json" }).catch(() => null);
-    if (!deja) { code = essai; break; }
-  }
+  const code = await codeLibre(store);
   if (!code) return null;
 
   const lien = {
