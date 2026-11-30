@@ -68,7 +68,16 @@ export async function confirmerReservationBon({ store, lockId, now, md, suppleme
     : "Bon cadeau " + prettyGift(md.coupon) + " (-" + md.remise + " €, séance " + md.totalPlein + " €).";
   const phraseSup = sup ? " Séance un dimanche de décembre : supplément de " + sup + " € réglé en ligne." : "";
 
-  const miniBon = !estResa && /mini-shoot/i.test(String(md.formule || ""));
+  /* Deux formules portent ce mot, a ne pas confondre : le « Mini-shoot spécial
+     Noël » de 45 minutes (retire le 13/11/2026), et le Mini-shoot d'aujourd'hui
+     (30/11/2026), une seance habituelle avec 5 photos retouchees, sans les brutes. */
+  const nomFormule = String(md.formule || "");
+  const miniBon = !estResa && /mini-shoot sp[ée]cial/i.test(nomFormule);
+  /* Ce que la fiche doit dire en clair avant que Matt prepare la galerie. */
+  const precisionBon = nomFormule === "Mini-shoot" ? " (5 photos retouchées, SANS les photos brutes)"
+    : nomFormule === "Essentielle" ? " (ancienne formule : 5 photos retouchées + les photos brutes)"
+    : /mini-shoot/i.test(nomFormule) ? " (Mini-shoot : 5 photos retouchées, SANS les photos brutes)"
+    : /essentielle/i.test(nomFormule) ? " (Essentielle, ancienne formule : les photos brutes sont comprises)" : "";
   data.seances.push({
     id: uid(), clientId: client.id, brand: BRAND, type: typeLbl,
     date: md.date, time: md.time, place: PLACE, status: "A venir",
@@ -78,7 +87,7 @@ export async function confirmerReservationBon({ store, lockId, now, md, suppleme
         + detail + phraseSup + " Rien à encaisser."
       : "Réservation en ligne réglée avec un bon cadeau. "
         + (miniBon ? "Formule Mini-shoot spécial Noël (45 min, 5 photos retouchées, sans les photos brutes). "
-           : md.formule ? "Formule " + md.formule + ". " : "")
+           : md.formule ? "Formule " + md.formule + precisionBon + ". " : "")
         + detail + phraseSup + " Rien à encaisser le jour J.",
     createdAt: now, giftCode: md.coupon,
     ...(supplement && supplement.session ? { stripeSession: supplement.session } : {})

@@ -4,7 +4,7 @@
 // confirmee dans le CRM (client + seance + paiement, brand "mybabyshoot"),
 // libere le verrou, notifie Matt et envoie l'email de confirmation au client.
 import Stripe from "stripe";
-import { crmStore, loadData, pruneLocks, uid, typeLabelFr, PLACE, BRAND, dimancheOuvert, quiOccupeDimanche } from "../mbs-lib.mjs";
+import { crmStore, loadData, pruneLocks, uid, typeLabelFr, PLACE, BRAND, dimancheOuvert, quiOccupeDimanche, NOM_GAMME, PRECISION_GAMME } from "../mbs-lib.mjs";
 import { confirmerReservationBon } from "../mbs-resa-bon.mjs";
 import { marqueDe } from "../marques.mjs";
 import { FORMATION, codePourVente, enregistrerVente, afficherCode } from "../mlp-formation.mjs";
@@ -1089,10 +1089,14 @@ export default async (request) => {
   /* Le pack deux seances : "confort+prestige" devient une phrase lisible.
      Sans elle, la fiche n'afficherait qu'un total et Matt ne saurait pas
      combien de photos retoucher, ni pour laquelle des deux seances. */
-  const NOM_GAMME = { essentielle: "Essentielle", confort: "Confort", prestige: "Prestige" };
   const paire = String(md.duo || "").split("+");
+  /* Le Mini-shoot (30/11/2026) ne comprend pas les photos brutes : la fiche
+     le dit, seance par seance, pour que Matt ne les offre pas par habitude
+     (et ne les oublie pas pour une ancienne Essentielle). */
+  const precisionsDuo = ["grossesse", "naissance"].map((s, i) => PRECISION_GAMME[paire[i]]
+    ? " Séance " + s + " : " + PRECISION_GAMME[paire[i]] + "." : "").join("");
   const duoTexte = (NOM_GAMME[paire[0]] && NOM_GAMME[paire[1]])
-    ? "Grossesse en " + NOM_GAMME[paire[0]] + ", naissance en " + NOM_GAMME[paire[1]] + "."
+    ? "Grossesse en " + NOM_GAMME[paire[0]] + ", naissance en " + NOM_GAMME[paire[1]] + "." + precisionsDuo
     : "";
   /* Une seance simple : sa formule, en clair. La galerie du CRM la relit
      pour savoir combien de retouches sont comprises (devinerGalerie). */
@@ -1101,7 +1105,7 @@ export default async (request) => {
        surtout ce qu'il ne comprend pas, avant que Matt prepare la galerie. */
     ? "Formule Mini-shoot spécial Noël (45 min, 5 photos retouchées, sans les photos brutes)."
     : (!duoTexte && md.type !== "duo" && NOM_GAMME[md.gamme])
-    ? "Formule " + NOM_GAMME[md.gamme] + "." : "";
+    ? "Formule " + NOM_GAMME[md.gamme] + (PRECISION_GAMME[md.gamme] ? " (" + PRECISION_GAMME[md.gamme] + ")" : "") + "." : "";
   /* Le creneau a-t-il ete pris entre-temps ? Le verrou ne tient que 3
      minutes, la page Stripe reste payable 24 heures : une cliente qui paie
      tard peut tomber sur un creneau deja vendu. On ne refuse pas son

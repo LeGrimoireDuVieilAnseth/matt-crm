@@ -42,9 +42,11 @@ export const galerieStore = () => getStore({ name: GALERIE_STORE, consistency: "
    site : un test compare les deux. */
 export const QUOTA = { essentielle: 5, confort: 15, prestige: 0, mini: 5 };
 export const NOM_FORMULE = { essentielle: "Essentielle", confort: "Confort", prestige: "Prestige", mini: "Mini-shoot" };
-/* "mini" : le mini-shoot du dimanche de decembre 2026 (5 retouchees, sans
-   les brutes : Matt ne met simplement pas de lien de telechargement). Il
-   est hors de GAMMES.simple, comme OFFRE_MINI dans mbs-lib.mjs. */
+/* "mini" : le Mini-shoot, 5 retouchees SANS les photos brutes. Depuis le
+   30/11/2026 c'est la premiere formule du site (elle remplace l'Essentielle,
+   gardee ici pour les seances deja vendues, qui ont droit aux brutes) :
+   Matt ne met pas de lien de telechargement, et la page de la cliente
+   n'en annonce pas (sansBrutes, dans vuePublique). */
 /* "libre" : pas de formule, Matt fixe le nombre de retouches a chaque
    galerie (Matt la Photo, 24/10/2026 : shootings et collabs au cas par cas). */
 export const FORMULE_LIBRE = "libre";
@@ -327,6 +329,11 @@ export function vuePublique(g) {
     jeton: g.jeton, prenom: g.prenom, marque: g.marque || "mybabyshoot", formule: g.formule, nomFormule: nomFormuleDe(g),
     quota: g.quota, quotaRestant: quotaRestant(g), offertes, seance: g.seance,
     transfert: g.transfert, retouches: g.retouches,
+    /* Le Mini-shoot ne comprend pas les photos brutes : la page ne doit pas
+       promettre « le lien pour tout télécharger arrive très vite ». Si Matt
+       colle quand meme un lien (il les offre), le bouton s'affiche. */
+    sansBrutes: g.formule === "mini",
+    sansBrutesSeances: (g.formule === "duo" && g.formules) ? SEANCES_DUO.filter(c => g.formules[c] === "mini") : [],
     photos: g.photos.filter(p => recues.has(p.id) && !(p.s && cachees.has(p.s))),
     coeurs: g.coeurs || [],
     /* Les demandes de retouche en cours, photo par photo. */

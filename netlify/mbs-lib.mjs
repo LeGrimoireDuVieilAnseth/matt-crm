@@ -62,8 +62,21 @@ import { prixTirages } from "./mbs-panier.mjs";
 
 export const PRIX_PHOTO_SUPP = 15;
 export const PRIX_ALBUM = 150;
+/* LE MINI-SHOOT REMPLACE L'ESSENTIELLE (demande de Matt, 30/11/2026).
+   Matt : « j'ai un manque a gagner, le fait d'offrir toutes les photos
+   brutes sur absolument toutes les formules ». La premiere formule ne
+   comprend donc plus les photos brutes : 5 photos retouchees, c'est tout.
+   Les brutes sont offertes a partir de la Confort. Meme prix (290), meme
+   seance, meme duree : seul le contenu change, et le NOM, pour que Matt
+   sache d'un coup d'oeil qui a droit aux brutes.
+   - "minishoot" : la formule vendue aujourd'hui, SANS les brutes.
+   - "essentielle" : l'ancienne, AVEC les brutes. Elle n'est plus vendue mais
+     reste acceptee : des bons cadeaux, des liens a prix convenu et des
+     pages encore ouvertes la portent, et ce qui a ete promis reste du.
+   Rien a voir avec le "mini" de OFFRE_MINI (97 euros, 45 minutes, les
+   dimanches de decembre), retire le 13/11/2026 et jamais vendu. */
 export const TARIFS = {
-  simple: { essentielle: 290, confort: 390, prestige: 490 },
+  simple: { minishoot: 290, essentielle: 290, confort: 390, prestige: 490 },
   /* Les trois anciens packs a formule unique. Ils ne sont plus vendus, mais
      des bons cadeaux les portent encore : une reservation qui en presente un
      doit continuer de passer. */
@@ -74,7 +87,19 @@ export const TARIFS = {
    L'arrondi descend a la dizaine inferieure, pour ne pas afficher 663 euros
    et pour que la cliente paie toujours un peu moins que les 15 % promis. */
 export const REMISE_DUO = 0.125;
-export const GAMMES_DUO = ["essentielle", "confort", "prestige"];
+/* Les formules ACCEPTEES (l'ancienne Essentielle comprise, voir TARIFS). */
+export const GAMMES_DUO = ["minishoot", "essentielle", "confort", "prestige"];
+/* Le nom de chaque formule, tel qu'il s'ecrit dans la fiche, sur la facture
+   et dans les mails. Un seul endroit : mbs-webhook et mbs-invoice le lisent. */
+export const NOM_GAMME = { minishoot: "Mini-shoot", essentielle: "Essentielle", confort: "Confort", prestige: "Prestige" };
+/* Les photos brutes sont-elles comprises ? Tout sauf le Mini-shoot. */
+export const brutesComprises = (g) => !!NOM_GAMME[String(g || "")] && g !== "minishoot";
+/* Ce que la fiche du CRM doit dire en clair, avant que Matt prepare la
+   galerie : ce que la formule comprend, et surtout ce qu'elle ne comprend pas. */
+export const PRECISION_GAMME = {
+  minishoot: "5 photos retouchées, SANS les photos brutes",
+  essentielle: "ancienne formule : 5 photos retouchées + les photos brutes"
+};
 export function prixPaireDuo(grossesse, naissance, { noel = false } = {}){
   const a = TARIFS.simple[String(grossesse || "")];
   const b = TARIFS.simple[String(naissance  || "")];

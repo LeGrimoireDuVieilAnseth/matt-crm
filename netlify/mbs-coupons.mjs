@@ -162,13 +162,20 @@ export const GIFT_VALIDITE_MOIS = 18;
    cliquer sur "Offrir un bon cadeau". Le prix vient TOUJOURS d'ici, jamais
    du navigateur. Doit rester identique a OFFRES_CADEAU de js/bon.js. */
 export const GIFT_OFFRES = [
-  { id: "essentielle",   nom: "Essentielle",   prix: 290, duo: false },
+  /* Le Mini-shoot (30/11/2026) : la premiere formule, SANS les photos brutes.
+     Il remplace l'Essentielle, qui reste valide ("ancien") pour les bons deja
+     vendus : ceux-la gardent leur nom et leurs photos brutes. Voir TARIFS
+     dans mbs-lib.mjs. */
+  { id: "minishoot",     nom: "Mini-shoot",    prix: 290, duo: false },
   { id: "confort",       nom: "Confort",       prix: 390, duo: false },
   { id: "prestige",      nom: "Prestige",      prix: 490, duo: false },
+  { id: "essentielle",   nom: "Essentielle",   prix: 290, duo: false, ancien: true },
   /* Le mini-shoot special Noel (02/11/2026) : il ne s'achete que pendant
      l'offre (mbs-gift le verifie), mais le bon vaut 18 mois, en semaine sur
-     les creneaux habituels (choix de Matt). */
-  { id: "mini",          nom: "Mini-shoot spécial Noël", prix: 97, duo: false, noel: true },
+     les creneaux habituels (choix de Matt). Retire le 13/11/2026 ; "ancien"
+     depuis le 30/11/2026, pour que la liste du CRM ne montre pas deux
+     « Mini-shoot » a Matt. */
+  { id: "mini",          nom: "Mini-shoot spécial Noël", prix: 97, duo: false, noel: true, ancien: true },
   /* Les trois anciens packs a formule unique. Plus vendus, mais des bons
      les portent encore : "ancien" les garde valides et hors affichage. */
   { id: "duo-essentiel", nom: "Duo Essentiel", prix: 590, duo: true, ancien: true },
@@ -180,15 +187,22 @@ export const GIFT_OFFRES = [
    d'abord. Engendrees plutot qu'ecrites a la main, pour que la regle de
    prix (-15 %, arrondi a la dizaine inferieure) ne figure qu'une fois.
    La liste reste FERMEE : seuls ces identifiants sont acceptes. */
-["essentielle", "confort", "prestige"].forEach(function (a) {
-  ["essentielle", "confort", "prestige"].forEach(function (b) {
+/* 30/11/2026 : les paires vendues passent par le Mini-shoot ; celles qui
+   portent l'ancienne Essentielle restent valides ("ancien"), pour les bons
+   deja vendus et les pages encore ouvertes. Un pack ne melange jamais les
+   deux : ces paires-la n'ont jamais existe. */
+["minishoot", "essentielle", "confort", "prestige"].forEach(function (a) {
+  ["minishoot", "essentielle", "confort", "prestige"].forEach(function (b) {
+    const melange = [a, b].includes("minishoot") && [a, b].includes("essentielle");
+    if (melange) return;
     const px = (id) => GIFT_OFFRES.find((o) => o.id === id).prix;
     const nm = (id) => GIFT_OFFRES.find((o) => o.id === id).nom;
     const plein = px(a) + px(b);
     GIFT_OFFRES.push({
       id: "duo-" + a + "-" + b, duo: true,
       nom: "Pack 2 séances . " + (a === b ? nm(a) : nm(a) + " puis " + nm(b)),
-      prix: Math.floor(Math.round(plein * 0.875) / 10) * 10
+      prix: Math.floor(Math.round(plein * 0.875) / 10) * 10,
+      ...([a, b].includes("essentielle") ? { ancien: true } : {})
     });
   });
 });

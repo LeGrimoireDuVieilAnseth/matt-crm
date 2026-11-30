@@ -4015,7 +4015,10 @@ const GALC_API="/.netlify/functions/mbs-galerie-cliente";
 
 /* Doit rester egal a QUOTA dans netlify/mbs-galeries.mjs. Ne sert qu'a
    l'affichage : c'est le serveur qui decide de ce qui est compris. */
-const GAL_FORMULES=[["essentielle","Essentielle",5],["confort","Confort",15],["prestige","Prestige",0],["mini","Mini-shoot",5]];
+/* 30/11/2026 : le Mini-shoot ("mini", SANS les photos brutes) est la premiere
+   formule du site ; l'Essentielle reste pour les seances deja vendues, qui
+   ont droit aux brutes. Le 4e champ est le rappel affiche a Matt. */
+const GAL_FORMULES=[["mini","Mini-shoot",5,"sans les brutes"],["confort","Confort",15],["prestige","Prestige",0],["essentielle","Essentielle",5,"ancienne formule, avec les brutes"]];
 const GAL_SEANCES=[["grossesse","Grossesse"],["naissance","Naissance"],["bebe","Bébé"],["famille","Famille"],["duo","Grossesse + naissance"]];
 /* Une galerie a deux seances (formule "duo") : une formule par seance, un
    seul total de retouches a repartir entre les deux. La naissance peut
@@ -4435,9 +4438,10 @@ function devinerGalerie(c){
        des deux seances du pack. */
     seance="duo"; formule="duo";
     const toutes=seances.filter(x=>/grossesse\s*\+\s*naissance|duo/.test(String(x.type||"").toLowerCase())).map(x=>String(x.notes||"")).join("\n");
-    const mg=toutes.match(/Grossesse en (Essentielle|Confort|Prestige)/i), mn=toutes.match(/naissance en (Essentielle|Confort|Prestige)/i);
-    if(mg) formules.grossesse=mg[1].toLowerCase();
-    if(mn) formules.naissance=mn[1].toLowerCase();
+    const mg=toutes.match(/Grossesse en (Essentielle|Confort|Prestige|Mini-shoot)/i), mn=toutes.match(/naissance en (Essentielle|Confort|Prestige|Mini-shoot)/i);
+    const cleGal=x=>/^mini/i.test(x)?"mini":x.toLowerCase();
+    if(mg) formules.grossesse=cleGal(mg[1]);
+    if(mn) formules.naissance=cleGal(mn[1]);
   } else {
     if(/naissance|nouveau/.test(t)) seance="naissance";
     else if(/b[ée]b[ée]/.test(t)) seance="bebe";
@@ -4528,7 +4532,7 @@ function majFormulesGal(){
   const seance=document.getElementById("gpSeance").value, duo=seance==="duo";
   const val=id=>{ const e=document.getElementById(id); return e?e.value:null; };
   const d=p.devine||{formules:{}};
-  const opt=(choisi)=>`<option value="">Choisis la formule</option>`+GAL_FORMULES.map(x=>`<option value="${x[0]}"${x[0]===choisi?" selected":""}>${esc(x[1])} (${x[2]?x[2]+" retouches":"sans limite"})</option>`).join("");
+  const opt=(choisi)=>`<option value="">Choisis la formule</option>`+GAL_FORMULES.map(x=>`<option value="${x[0]}"${x[0]===choisi?" selected":""}>${esc(x[1])} (${x[2]?x[2]+" retouches":"sans limite"}${x[3]?", "+x[3]:""})</option>`).join("");
   const note=`<div style="font-size:12px;color:var(--ink-3);margin-top:5px">D'après sa réservation.</div>`;
   if(duo){
     const fg=val("gpFormuleG")??(d.formules.grossesse||""), fn=val("gpFormuleN")??(d.formules.naissance||"");
@@ -4564,6 +4568,21 @@ function majQuotaGal(){
   /* Sans formule, rien a preremplir : c'est Matt qui donne le nombre. */
   if(!galPrep.quotaTouche && !f.libre) z.value=f.pret?String(f.base):"";
   majQuotaNoteGal();
+  majNotesLienGal();
+}
+/* Sous « Lien pour tout télécharger » : le rappel habituel, ou, pour un
+   Mini-shoot, que les photos brutes ne sont pas comprises (30/11/2026). Il
+   suit la formule choisie, seance par seance dans un pack. */
+function majNotesLienGal(){
+  if(!galPrep) return;
+  const f=formuleChoisieGal();
+  document.querySelectorAll("[data-note-lien]").forEach(el=>{
+    const cle=el.dataset.noteLien;
+    const mini=f.libre?false:f.duo?(cle==="grossesse"?f.fg:cle==="naissance"?f.fn:"")==="mini":f.f==="mini";
+    el.innerHTML=mini
+      ?`<b style="color:var(--danger)">Mini-shoot : les photos brutes ne sont pas comprises.</b> Laisse ce champ vide, sauf si tu décides de les lui offrir.`
+      :"WeTransfer ou SwissTransfer. Facultatif ici : tu peux l'ajouter ou le changer plus tard.";
+  });
 }
 function majQuotaNoteGal(){
   const el=document.getElementById("gpQuotaNote"), z=document.getElementById("gpQuota"); if(!el||!z) return;
@@ -4606,9 +4625,11 @@ function dessinerBlocsGal(){
         </div>
         <div id="gpResume-${cle}" style="font-size:13px;color:var(--ink-2);margin-top:8px;line-height:1.5">${b.resume||""}</div>
         ${cle==="naissance"&&!galPrep.ajout?`<div style="font-size:12px;color:var(--ink-3);margin-top:5px;line-height:1.5">Pas encore faite ? Laisse vide : tu ajouteras ses photos plus tard, dans la même galerie.</div>`:""}</div>`;
+    /* Le Mini-shoot ne comprend pas les photos brutes (30/11/2026) : on le
+       rappelle a l'endroit meme ou Matt collerait le lien par habitude. */
     const lien=`<div class="field"${plusieurs?' style="margin-bottom:0"':""}><label>Lien pour tout télécharger${plusieurs?" (la "+esc(cle)+")":""}</label>
         <input id="gpTransfert-${cle}" data-lien="${cle}" type="url" inputmode="url" autocomplete="off" placeholder="https://..." value="${esc(b.transfert||"")}">
-        <div style="font-size:12px;color:var(--ink-3);margin-top:5px">WeTransfer ou SwissTransfer. Facultatif ici : tu peux l'ajouter ou le changer plus tard.</div></div>`;
+        <div id="gpLienNote-${cle}" data-note-lien="${cle}" style="font-size:12px;color:var(--ink-3);margin-top:5px;line-height:1.5"></div></div>`;
     /* Les copies allegees de CETTE seance, rangees ou Matt le choisit :
        grossesse et naissance n'ont pas le meme dossier sur son disque. */
     const allege=allegementPossible()?`<div class="field"${plusieurs?' style="margin:12px 0 0"':""}>
@@ -4621,6 +4642,7 @@ function dessinerBlocsGal(){
         <div style="font-weight:700;font-size:14px;margin-bottom:10px">Séance ${esc(cle)}</div>${photos}${lien}${allege}</div>`:photos+lien+allege;
   }).join("");
   majAllegeOuGal();
+  majNotesLienGal();
 }
 
 /* La case cochee : Matt choisit ou ranger les copies de cette seance (en
@@ -8052,7 +8074,8 @@ function prixLienResa(){
     : grille-REMISE_NOEL_CRM.montant;
 }
 function openLienResa(){
-  const opt=(id,choisi)=>["essentielle","confort","prestige"].map(k=>{
+  /* Les formules VENDUES : le Mini-shoot a remplace l'Essentielle (30/11/2026). */
+  const opt=(id,choisi)=>["minishoot","confort","prestige"].map(k=>{
     const f=formuleParCle(k);
     return `<option value="${k}"${k===choisi?" selected":""}>${esc(f.nom)} (${f.prix} €)</option>`;
   }).join("");
@@ -10357,20 +10380,29 @@ async function rattraperSoldesRegles(liste){
 
    REGLE ABSOLUE : une proposition ne doit RIEN retirer. Voir les filtres
    de propositionsPour. */
-/* La galerie complete (brutes) est desormais dans les TROIS formules
-   simples : ce qui monte d'une marche a l'autre, ce sont les retouches. */
+/* LE MINI-SHOOT (30/11/2026, demande de Matt) : la premiere formule ne
+   comprend plus les photos brutes, offertes a partir de la Confort. C'est
+   ce qui redonne un sens a la montee en gamme : « ils n'avaient que 5
+   photos, et vu qu'ils en voulaient plus, ils rajoutaient 100 € ».
+   L'Essentielle (meme prix, AVEC les brutes) n'est plus vendue, mais reste
+   ici ("ancien") : des clientes l'ont reservee ou recue en bon cadeau, et
+   Matt doit pouvoir leur proposer un complement sans leur revendre ce
+   qu'elles ont deja. A garder identique a TARIFS dans mbs-lib.mjs. */
 const LIEN_FORMULES = [
-  { cle:"essentielle",  nom:"Essentielle",   prix:290, duo:false, retouchees:5,  brutes:true },
+  { cle:"minishoot",    nom:"Mini-shoot",    prix:290, duo:false, retouchees:5,  brutes:false },
   { cle:"confort",      nom:"Confort",       prix:390, duo:false, retouchees:15, brutes:true },
   { cle:"prestige",     nom:"Prestige",      prix:490, duo:false, toutes:true,   brutes:true },
+  { cle:"essentielle",  nom:"Essentielle",   prix:290, duo:false, retouchees:5,  brutes:true, ancien:true },
 ];
 /* Le pack deux seances : une formule par seance, la grossesse d'abord.
    Engendre, comme cote site et cote serveur, pour que la regle de prix
    (-15 %, arrondi a la dizaine inferieure) ne s'ecrive qu'une fois.
    Les anciens packs a formule unique ne figurent plus ici : un lien de
    paiement se cree aujourd'hui, pour la grille d'aujourd'hui. */
-["essentielle","confort","prestige"].forEach(function(a){
-  ["essentielle","confort","prestige"].forEach(function(b){
+["minishoot","essentielle","confort","prestige"].forEach(function(a){
+  ["minishoot","essentielle","confort","prestige"].forEach(function(b){
+    /* Un pack ne melange jamais le Mini-shoot et l'ancienne Essentielle. */
+    if([a,b].includes("minishoot") && [a,b].includes("essentielle")) return;
     const fa=LIEN_FORMULES.find(f=>f.cle===a), fb=LIEN_FORMULES.find(f=>f.cle===b);
     const plein=fa.prix+fb.prix;
     LIEN_FORMULES.push({
@@ -10380,16 +10412,19 @@ const LIEN_FORMULES = [
       /* Pas de "retouchees" ni de "toutes" au niveau du pack : additionner
          les deux seances cacherait a laquelle les retouches se rapportent,
          et prestige+essentielle en sortait avec "0 photos retouchees".
-         C'est "paire" qui decrit le pack, et chaque cote se lit a part. */
-      brutes:true,
+         C'est "paire" qui decrit le pack, et chaque cote se lit a part.
+         "brutes" : vrai seulement si les DEUX seances les comprennent. */
+      brutes:fa.brutes&&fb.brutes,
+      ...(fa.ancien||fb.ancien?{ancien:true}:{}),
     });
   });
 });
 const formuleParCle = k => LIEN_FORMULES.find(f=>f.cle===k) || null;
 /* Le rang d'une formule simple, pour savoir si une seance monte ou
    descend. Le prix suffirait aujourd'hui, mais il ne dit pas la gamme :
-   un rang ne bouge pas quand Matt change un tarif. */
-const RANG_GAMME = { essentielle:1, confort:2, prestige:3 };
+   un rang ne bouge pas quand Matt change un tarif. Le Mini-shoot est
+   sous l'Essentielle : meme prix, mais sans les photos brutes. */
+const RANG_GAMME = { minishoot:0, essentielle:1, confort:2, prestige:3 };
 /* Huit, et non plus trois : Matt voulait pouvoir tout mettre sur la table.
    Au-dela ce n'est plus une page, c'est un catalogue. */
 const LIEN_MAX_CHOIX = 8;
@@ -10411,8 +10446,12 @@ function contenuDe(f){
      retouches cacherait a laquelle des deux elles se rapportent. */
   if(f.paire){
     const g=formuleParCle(f.paire.grossesse), n=formuleParCle(f.paire.naissance);
+    /* Les photos brutes suivent la formule de chaque seance : pas pour un
+       Mini-shoot (30/11/2026). */
     return "la séance grossesse en "+g.nom+" et la séance naissance en "+n.nom
-      +", avec les deux galeries complètes au naturel";
+      +(g.brutes&&n.brutes ? ", avec les deux galeries complètes au naturel"
+        : g.brutes ? ", avec la galerie complète au naturel de la grossesse"
+        : n.brutes ? ", avec la galerie complète au naturel de la naissance" : "");
   }
   const bouts=[];
   bouts.push(f.toutes ? "toutes les photos réussies retouchées" : f.retouchees+" photos retouchées");
@@ -10433,6 +10472,7 @@ function gainsEntre(de,vers){
     g.push(ap.toutes
       ? "Toutes les photos réussies de la séance "+quelle+", retouchées"
       : ap.retouchees+" photos retouchées sur la séance "+quelle+", au lieu de "+av.retouchees);
+    if(ap.brutes && !av.brutes) g.push("Toutes les photos brutes de la séance "+quelle+", offertes");
     g.push("L'autre séance ne change pas");
     return g;
   }
@@ -10451,7 +10491,8 @@ function gainsEntre(de,vers){
     g.push("La séance naissance en plus, dans les 10 jours de bébé");
     g.push(n.toutes ? "Toutes les photos réussies de cette séance, retouchées"
                     : n.retouchees+" photos retouchées de cette séance");
-    g.push("Sa galerie complète au naturel, en plus de celle de la grossesse");
+    if(n.brutes) g.push(de.brutes ? "Sa galerie complète au naturel, en plus de celle de la grossesse"
+                                  : "Toutes les photos brutes de cette séance, offertes");
     return g;
   }
   if(vers.toutes && !de.toutes){
@@ -10473,10 +10514,11 @@ function gainsEntre(de,vers){
 function phraseCourte(de,vers){
   if(de.paire && vers.paire){
     const quelle = vers.paire.grossesse!==de.paire.grossesse ? "grossesse" : "naissance";
-    const ap=formuleParCle(vers.paire[quelle]);
+    const av=formuleParCle(de.paire[quelle]), ap=formuleParCle(vers.paire[quelle]);
     return "Je passe votre séance "+quelle+" en "+ap.nom+" : "
       +(ap.toutes ? "je trie et je retouche toutes les photos réussies de cette séance"
                   : "je retouche "+ap.retouchees+" photos de cette séance")
+      +(ap.brutes && !av.brutes ? ", et vous récupérez toutes ses photos brutes" : "")
       +". L'autre séance ne change pas.";
   }
   if(vers.paire && !de.duo){
@@ -10484,11 +10526,12 @@ function phraseCourte(de,vers){
     return "J'ajoute la séance naissance, dans les dix jours qui suivent l'arrivée de votre bébé, "
       +"en "+n.nom+" : "+(n.toutes ? "toutes les photos réussies retouchées"
                                    : n.retouchees+" photos retouchées")
-      +" et sa galerie complète.";
+      +(n.brutes ? " et sa galerie complète." : ".");
   }
   const tete="En "+vers.nom+", ";
   if(vers.toutes && !de.toutes)
-    return tete+"je trie et je retouche toutes les photos réussies de la séance : vous n'avez plus à choisir lesquelles garder.";
+    return tete+"je trie et je retouche toutes les photos réussies de la séance : vous n'avez plus à choisir lesquelles garder."
+      +(vers.brutes && !de.brutes ? " Et vous récupérez l'intégralité de vos photos au naturel." : "");
   if(vers.brutes && !de.brutes)
     return tete+"toute votre galerie s'ouvre, vous récupérez l'intégralité des photos au naturel, et je passe à "+vers.retouchees+" retouches.";
   if(vers.retouchees && de.retouchees && vers.retouchees>de.retouchees)
@@ -10581,6 +10624,12 @@ function propositionsPour(cleActuelle,typeSeance){
     LIEN_FORMULES.forEach(vers=>{
       if(vers.prix<=de.prix) return;              /* on ne descend pas en gamme */
       if(de.duo && !vers.duo) return;             /* un duo ne redevient pas simple */
+      /* L'ancienne Essentielle ne se vend plus (30/11/2026) : on ne la
+         propose a personne. Seule exception, le pack qui GARDE celle qu'une
+         cliente a deja payee sur sa grossesse ; et meme la, la naissance
+         qu'on ajoute se prend dans une formule d'aujourd'hui. */
+      if(vers.ancien && !de.ancien) return;
+      if(vers.paire && !de.duo && vers.paire.naissance==="essentielle") return;
       /* Le pack deux seances ne se propose que pendant la grossesse : apres,
          il n'y a plus de seance grossesse a ajouter. */
       if(vers.duo && !de.duo && typeSeance!=="grossesse") return;
@@ -10724,11 +10773,26 @@ function formuleDevinee(c){
   const p=(DB.paiements||[]).filter(x=>x.clientId===c.id&&x.brand==="mybabyshoot")
     .sort((a,b)=>(b.createdAt||0)-(a.createdAt||0))[0];
   if(!p) return "";
+  /* D'abord ce que la reservation a ecrit dans la seance : « Formule
+     Mini-shoot », « Formule Essentielle », « Grossesse en Confort, naissance
+     en Prestige ». C'est la seule facon de distinguer le Mini-shoot (sans les
+     brutes) de l'ancienne Essentielle (avec), qui ont le meme prix
+     (30/11/2026). */
+  const cleDe=nom=>(LIEN_FORMULES.find(f=>!f.duo&&f.nom.toLowerCase()===String(nom||"").toLowerCase())||{}).cle||"";
+  const notesSeances=(DB.seances||[]).filter(s=>s.clientId===c.id&&s.brand==="mybabyshoot"&&s.status!=="Annulee")
+    .map(s=>String(s.notes||"")).join("\n");
+  const mg=notesSeances.match(/Grossesse en (Mini-shoot|Essentielle|Confort|Prestige)/i), mn=notesSeances.match(/naissance en (Mini-shoot|Essentielle|Confort|Prestige)/i);
+  if(mg&&mn&&formuleParCle("duo-"+cleDe(mg[1])+"-"+cleDe(mn[1]))) return "duo-"+cleDe(mg[1])+"-"+cleDe(mn[1]);
+  const mf=notesSeances.match(/Formule (Mini-shoot(?! spécial)|Essentielle|Confort|Prestige)/i);
+  if(mf&&cleDe(mf[1])) return cleDe(mf[1]);
   const t=((p.label||"")+" "+(p.notes||"")).toLowerCase();
   const montant=num(p.total);
   for(const f of LIEN_FORMULES){ if(t.includes(f.nom.toLowerCase())) return f.cle; }
-  const parPrix=LIEN_FORMULES.find(f=>f.prix===montant);
-  return parPrix?parPrix.cle:"";
+  /* Par le prix, en dernier recours. Quand une formule d'aujourd'hui et une
+     ancienne ont le meme prix, on ne devine pas : Matt choisit. */
+  const parPrix=LIEN_FORMULES.filter(f=>f.prix===montant);
+  if(parPrix.some(f=>f.ancien)&&parPrix.some(f=>!f.ancien)) return "";
+  return parPrix.length?parPrix[0].cle:"";
 }
 
 /* ---------- la fenetre ---------- */
@@ -10762,7 +10826,7 @@ function creerLienPaiement(clientId){
     <div class="field"><label>Ce qu'elle a déjà pris</label>
       <select id="lpDe" onchange="lienRefaireChoix('${c.id}')">
         <option value="">Je ne sais pas / autre</option>
-        ${LIEN_FORMULES.map(f=>`<option value="${f.cle}" ${devinee===f.cle?"selected":""}>${f.nom} · ${f.prix} €</option>`).join("")}
+        ${LIEN_FORMULES.map(f=>`<option value="${f.cle}" ${devinee===f.cle?"selected":""}>${f.nom}${f.cle==="minishoot"?" (sans les brutes)":f.cle==="essentielle"?" (ancienne, avec les brutes)":""} · ${f.prix} €</option>`).join("")}
       </select>
       ${devinee?`<div class="hint">Deviné d'après son paiement. Corrige si c'est faux.</div>`:""}
     </div>

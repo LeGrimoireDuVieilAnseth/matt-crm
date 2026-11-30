@@ -46,7 +46,7 @@ export default async (request) => {
   const remiseNoel = (!offre.duo && !offre.noel && await remiseNoelActive()) ? REMISE_NOEL.montant : 0;
   /* Le bon d'un pack pendant Noel : les prix de Noel des deux seances.
      Plus de photos imprimees offertes (Matt, 16/11/2026). */
-  const paireBon = /^duo-(essentielle|confort|prestige)-(essentielle|confort|prestige)$/.exec(offre.id);
+  const paireBon = /^duo-(minishoot|essentielle|confort|prestige)-(minishoot|essentielle|confort|prestige)$/.exec(offre.id);
   const packNoel = !!paireBon && await remiseNoelActive();
   const montant = (packNoel ? prixPaireDuo(paireBon[1], paireBon[2], { noel: true }).prix : offre.prix) - remiseNoel;
 

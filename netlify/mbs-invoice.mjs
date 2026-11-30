@@ -3,7 +3,7 @@
 // externe : parfait en serverless) et fournit un numero de facture continu.
 import { getStore } from "@netlify/blobs";
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
-import { TARIFS, PRIX_PHOTO_SUPP, PRIX_ALBUM, prixPaireDuo, typeLabelFr, OFFRE_MINI } from "./mbs-lib.mjs";
+import { TARIFS, PRIX_PHOTO_SUPP, PRIX_ALBUM, prixPaireDuo, typeLabelFr, OFFRE_MINI, NOM_GAMME } from "./mbs-lib.mjs";
 import { prixTirages } from "./mbs-panier.mjs";
 import nodemailer from "nodemailer";
 
@@ -65,8 +65,8 @@ const LIBELLES_SEANCE = {
    grille, pour que la facture dise exactement ce qui a ete preleve.
    Renvoie [] si on ne sait rien, et l'appelant retombe alors sur la ligne
    unique d'avant. */
-const NOM_GAMME = { essentielle: "Essentielle", confort: "Confort", prestige: "Prestige" };
-
+/* Les noms des formules viennent de mbs-lib (NOM_GAMME) : Mini-shoot depuis le
+   30/11/2026, l'ancienne Essentielle gardee pour ce qui a deja ete vendu. */
 export function lignesSeance(md = {}){
   const L = [];
   const paire = String(md.duo || "").split("+");
