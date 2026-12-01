@@ -227,7 +227,14 @@ export const STYLES_BON = [
   "vert-sauge", "vert-anglais", "kaki", "kaki-clair", "bleu-canard", "bleu-orage",
   "bleu-nuit", "sombre",
   /* Les habillages de Noel (02/11/2026), proposes pendant l'offre. */
-  "noel-rouge", "noel-sapin", "pain-epices", "noel-neige"
+  "noel-rouge", "noel-sapin", "pain-epices", "noel-neige",
+  /* Les bons de Noel illustres (30/11/2026). A mettre en ligne AVANT le
+     site : un style inconnu d'ici retombe sur "creme". */
+  "noel-rennes", "noel-cheminee", "noel-biscuits", "noel-doudou", "noel-cigogne",
+  /* Les bons avec les photos de Matt (01/12/2026) : quatorze cases, dont le
+     contenu depend de la seance du bon (BONS_PHOTO dans js/bon.js). */
+  "photo-1", "photo-2", "photo-3", "photo-4", "photo-5", "photo-6", "photo-7",
+  "photo-8", "photo-9", "photo-10", "photo-11", "photo-12", "photo-13", "photo-14"
 ];
 export function styleValide(id) {
   const s = String(id || "").trim();
