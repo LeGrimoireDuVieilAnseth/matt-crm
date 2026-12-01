@@ -5495,6 +5495,23 @@ function dessinerGalerie(){
     <div style="font-size:13.5px;line-height:1.55;margin-bottom:4px">${totalTxt} · <a onclick="modifierQuotaGal()" style="cursor:pointer;text-decoration:underline">Modifier</a></div>
     <div style="font-size:12.5px;color:var(--ink-3);line-height:1.5">Créée le ${esc(court(g.createdAt))}${g.statut==="preparation"?"":" · "+(g.vueAt?"ouverte le "+esc(court(g.vueAt)):"pas encore ouverte")} · en ligne jusqu'au ${esc(dateGal(g.expiresAt))}</div>`;
 
+  /* Des photos oubliees (01/12/2026) : Matt les ajoute a la galerie deja
+     envoyee, sans la refaire. Seulement quand tout est en ligne : une galerie
+     en preparation, ou une seance pas encore publiee, se reprend juste
+     en dessous. Le mot laisse par un ajout qui vient de finir s'affiche une fois. */
+  if(galOuverte.note){
+    h+=`<div class="card" style="margin-top:12px;padding:13px 15px;font-size:13.5px;line-height:1.55;border-color:var(--ok)">${galOuverte.note}</div>`;
+    galOuverte.note="";
+  }
+  if(g.statut!=="preparation" && !pasPretes.length){
+    const blocs=duo?(g.seances||[]).map(x=>x.cle):[""];
+    h+=`<input type="file" id="gaFichiers" multiple accept="image/jpeg,image/png,image/webp" style="display:none" onchange="ajouterPhotosGal(this)">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">`
+      +blocs.map(k=>`<button class="btn ghost sm" style="flex:1" onclick="choisirPhotosAjoutGal('${esc(k)}')">${k?"Ajouter des photos à la "+esc(k):"Ajouter des photos à cette galerie"}</button>`).join("")
+      +`</div>
+      <div id="gpProgres" style="margin-top:10px"></div>`;
+  }
+
   let lienHtml="";
   if(g.statut==="preparation" || pasPretes.length){
     const manquent=g.photos.length-recues.size;
@@ -5983,6 +6000,144 @@ async function reprendreGalerie(input){
            ajout:g.statut!=="preparation"&&pasPretes.length?pasPretes[0]:"",
            resteApres:g.quota&&g.statut!=="preparation"&&pasPretes.length?resteApresGal(g):null};
   await envoyerPhotosGal(galPrep);
+}
+
+/* ---------- des photos en plus dans une galerie deja envoyee (01/12/2026) ----------
+   Matt avait oublie des photos : il les ajoute depuis le detail de la
+   galerie, sans la refaire. Chaque paquet est visible de la cliente des qu'il
+   est arrive, sur le meme lien. Une photo deja dans la galerie est reconnue a
+   son nom et ne repart pas : il peut redonner tout le dossier, et c'est aussi
+   comme ca qu'un ajout interrompu se reprend. */
+let galAjout=null;   // { jeton, cle, fichiers, faites:Set(noms), refusees:[noms], enCours, qui }
+function choisirPhotosAjoutGal(cle){
+  if(galAjout&&galAjout.enCours){ toast("Un ajout de photos est déjà en cours"); return; }
+  const i=document.getElementById("gaFichiers"); if(!i) return;
+  i.dataset.cle=cle||""; i.click();
+}
+async function ajouterPhotosGal(input){
+  if(!galOuverte || (galAjout&&galAjout.enCours)) return;
+  const {g}=galOuverte, cle=input.dataset.cle||"";
+  const {photos}=trierFichiersGal(input.files||[]);
+  input.value="";
+  if(!photos.length){ alert("Aucune photo JPEG dans ce choix."); return; }
+  /* Celles qui sont deja dans la galerie (meme nom, meme seance) restent de cote. */
+  const dejaLa=new Set(g.photos.filter(p=>!cle||p.s===cle).map(p=>p.nom)), vus=new Set(), fichiers=[];
+  photos.forEach(f=>{ const n=nomDeFichierGal(f.name); if(dejaLa.has(n)||vus.has(n)) return; vus.add(n); fichiers.push(f); });
+  const deja=photos.length-fichiers.length, n=fichiers.length;
+  if(!n){ alert(photos.length>1?"Ces "+photos.length+" photos sont déjà dans la galerie.":"Cette photo est déjà dans la galerie."); return; }
+  if(g.photos.length+n>GAL_PHOTOS_MAX){ alert("Au plus "+GAL_PHOTOS_MAX+" photos par galerie : il y en aurait "+(g.photos.length+n)+"."); return; }
+  const s=g.selection;
+  const lignes=[n>1?n+" photos à ajouter"+(cle?" à la "+cle:"")+", de "+nomDeFichierGal(fichiers[0].name)+" à "+nomDeFichierGal(fichiers[n-1].name)+"."
+                   :"1 photo à ajouter"+(cle?" à la "+cle:"")+" : "+nomDeFichierGal(fichiers[0].name)+"."];
+  if(deja) lignes.push(deja+" photo"+(deja>1?"s sont":" est")+" déjà dans la galerie : laissée"+(deja>1?"s":"")+" de côté.");
+  lignes.push("Elles seront visibles dans sa galerie au fur et à mesure, sur le même lien.");
+  if(s&&!s.enAttente) lignes.push("ATTENTION : elle a déjà validé son choix. Elle verra ces photos, mais ne pourra plus en choisir.");
+  if(!confirm(lignes.join("\n\n")+"\n\nContinuer ?")) return;
+  galAjout={jeton:g.jeton,cle,fichiers,faites:new Set(),refusees:[],enCours:false,
+            qui:[g.prenom,g.nom].filter(Boolean).join(" ")||"la cliente"};
+  await envoyerAjoutGal();
+}
+async function lireGalerieGal(jeton){
+  try{
+    const r=await fetch(GALA_API+"?g="+encodeURIComponent(jeton),{headers:apiHeaders(),cache:"no-store"});
+    if(r.status===401){ handleUnauthorized(); return null; }
+    const j=await r.json();
+    return j&&j.ok?j:null;
+  }catch(e){ return null; }
+}
+/* Allege et envoie tout ce qui n'est ni ajoute ni refuse, par paquets, l'un
+   apres l'autre. Un paquet qui echoue est retente trois fois. */
+async function envoyerResteAjoutGal(a){
+  const total=a.fichiers.length;
+  let paquet=[], poids=0;
+  const vider=async()=>{
+    if(!paquet.length) return;
+    let dernier=null;
+    for(let essai=0;essai<3;essai++){
+      try{
+        const {statut,j}=await appelGal({action:"ajouter-photos",g:a.jeton,seance:a.cle,items:paquet.map(x=>x.it)});
+        if(j&&j.ok){
+          const refus=new Set(j.refusees||[]), la=new Set([...(j.ajoutees||[]).map(x=>x.nom),...(j.deja||[])]);
+          paquet.forEach(x=>{ if(refus.has(x.nom)) a.refusees.push(x.nom); else if(la.has(x.nom)) a.faites.add(x.nom); });
+          paquet=[]; poids=0; return;
+        }
+        if(j&&j.error==="trop") throw Object.assign(new Error("la galerie est pleine, "+GAL_PHOTOS_MAX+" photos au plus"),{fatal:true});
+        if(statut===404) throw Object.assign(new Error("la galerie n'existe plus"),{fatal:true});
+        dernier=new Error("le serveur a répondu "+statut);
+      }catch(e){ dernier=e; if(e.message==="cle"||e.fatal) throw e; }
+      await new Promise(r=>setTimeout(r,1500*(essai+1)));
+    }
+    throw dernier||new Error("envoi impossible");
+  };
+  const reste=a.fichiers.filter(f=>{ const n=nomDeFichierGal(f.name); return !a.faites.has(n)&&!a.refusees.includes(n); });
+  for(const f of reste){
+    const nom=nomDeFichierGal(f.name);
+    progresGal(Math.min(total,a.faites.size+a.refusees.length+paquet.length),total,"Photo "+nom);
+    let x;
+    try{ const al=await allegerPhotoGal(f,null); x={nom,it:{nom:f.name,t:al.t,v:al.v,r:al.r}}; }
+    catch(e){ a.refusees.push(nom); continue; }
+    const taille=x.it.t.length+x.it.v.length;
+    if(paquet.length && (paquet.length>=GAL_ENVOI_MAX_PHOTOS || poids+taille>GAL_ENVOI_MAX_OCTETS)) await vider();
+    paquet.push(x); poids+=taille;
+  }
+  await vider();
+}
+async function envoyerAjoutGal(){
+  const a=galAjout; if(!a || a.enCours) return;
+  a.enCours=true;
+  const total=a.fichiers.length;
+  let verrou=null;
+  try{ if(navigator.wakeLock) verrou=await navigator.wakeLock.request("screen"); }catch(e){}
+  const quitter=(e)=>{ e.preventDefault(); e.returnValue=""; };
+  window.addEventListener("beforeunload",quitter);
+  let erreur="", frais=null;
+  try{
+    for(let tour=0;tour<3;tour++){
+      await envoyerResteAjoutGal(a);
+      /* On relit la galerie : chaque photo annoncee ajoutee doit vraiment y
+         etre. La cliente ecrit ses coeurs dans la meme galerie, au meme
+         moment peut-etre : une photo que son ecriture aurait effacee repart. */
+      frais=await lireGalerieGal(a.jeton);
+      if(!frais) break;
+      const rec=new Set(frais.galerie.recues||[]);
+      const la=new Set(frais.galerie.photos.filter(p=>(!a.cle||p.s===a.cle)&&rec.has(p.id)).map(p=>p.nom));
+      const perdues=[...a.faites].filter(n=>!la.has(n));
+      if(!perdues.length) break;
+      perdues.forEach(n=>a.faites.delete(n));
+    }
+  }catch(e){
+    erreur=e.message==="cle"?"cle":("Ajout interrompu ("+e.message+")."+(e.fatal?"":" Vérifie ta connexion, puis reprends : les photos déjà ajoutées ne repartent pas."));
+  }finally{
+    a.enCours=false;
+    window.removeEventListener("beforeunload",quitter);
+    try{ if(verrou) verrou.release(); }catch(e){}
+  }
+  galeriesLu=0;
+  if(erreur==="cle") return;
+  const nb=a.fichiers.filter(f=>a.faites.has(nomDeFichierGal(f.name))).length;
+  /* La fenetre a pu etre fermee, ou une autre galerie ouverte, pendant
+     l'ajout : l'ajout, lui, a continue. On le dit par un message. */
+  const ouverte=()=>!!document.getElementById("gpProgres") && document.getElementById("modalBg").classList.contains("on")
+    && galOuverte && galOuverte.g.jeton===a.jeton;
+  if(erreur){
+    if(!ouverte()){ toast("Ajout de photos interrompu pour "+a.qui+" : rouvre sa galerie et redonne les photos"); galAjout=null; return; }
+    progresGal(nb,total,"Ajout interrompu",erreur);
+    document.getElementById("gpProgres").insertAdjacentHTML("beforeend",`<button class="btn wide" style="margin:-4px 0 12px" onclick="envoyerAjoutGal()">Reprendre l'ajout</button>`);
+    return;
+  }
+  galAjout=null;
+  const refus=[...new Set(a.refusees)];
+  if(!ouverte()){ toast(nb?nb+" photo"+(nb>1?"s ajoutées":" ajoutée")+" à la galerie de "+a.qui:"Aucune photo ajoutée à la galerie de "+a.qui); return; }
+  if(frais){ galOuverte.g=frais.galerie; galOuverte.adresse=frais.adresse; }
+  const g=galOuverte.g, s=g.selection;
+  const lien=a.cle?((g.seances||[]).find(x=>x.cle===a.cle)||{}).transfert:g.transfert;
+  galOuverte.note=(nb?`<b>${nb} photo${nb>1?"s ajoutées":" ajoutée"}${a.cle?" à la "+esc(a.cle):""}.</b> ${nb>1?"Elles sont déjà visibles":"Elle est déjà visible"} dans sa galerie, sur le même lien, rangée${nb>1?"s":""} à ${nb>1?"leur":"sa"} place dans l'ordre des numéros.`
+                    :`<b>Aucune photo ajoutée.</b>`)
+    +(refus.length?`<br><span style="color:var(--danger)">${refus.length} photo(s) illisible(s) ou trop lourde(s), non ajoutée(s) : ${esc(refus.slice(0,5).join(", "))}${refus.length>5?"...":""}. Réexporte-les en JPEG, puis ajoute-les.</span>`:"")
+    +(nb&&s&&!s.enAttente?`<br>Elle avait déjà validé son choix : elle voit ces photos, mais ne peut plus en choisir.`:"")
+    +(nb&&lien?`<br>Le lien « Toutes les photos en pleine qualité » date d'avant : il ne contient pas ces photos. Remplace-le plus bas si tu veux qu'elle les télécharge.`:"");
+  dessinerGalerie();
+  if(galeriesVisibles()) renderGaleriesList();
 }
 
 /* ============================================================

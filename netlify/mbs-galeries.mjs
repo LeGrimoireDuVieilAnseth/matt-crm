@@ -473,6 +473,71 @@ export function nouveauChoix(g) {
   return true;
 }
 
+/* ---------- des photos en plus ----------
+   Matt a envoye une galerie en oubliant des photos (01/12/2026) : il les
+   ajoute sans la refaire, sur le meme lien. Contrairement a une seance
+   ajoutee, ces photos arrivent AVEC leurs images (ajouterPhotos est appele
+   une fois les deux images de chacune rangees) : elles sont visibles
+   aussitot, et aucune photo sans image ne peut rester dans la galerie.
+   - Une photo dont le nom est deja la (dans sa seance) n'est pas reprise :
+     Matt peut redonner tout le dossier.
+   - Chacune se range a sa place dans l'ordre des noms, celui de l'export
+     Lightroom, au sein de sa seance. Son numero (p012...) suit le dernier.
+   - La photo de bienvenue ne doit pas changer toute seule parce qu'une photo
+     en paysage s'est glissee devant : si Matt ne l'avait pas choisie, on
+     fige celle que la cliente voyait (meme regle que galerie.html :
+     la premiere en paysage, sinon la premiere). */
+const ordreDesNoms = (a, b) => String(a).localeCompare(String(b), "fr", { numeric: true, sensitivity: "base" });
+/* Le plus grand numero de photo deja donne. */
+export const dernierNumero = (g) => g.photos.reduce((m, p) => Math.max(m, parseInt(String(p.id).slice(1), 10) || 0), 0);
+/* La seance a laquelle on ajoute : "" pour une galerie a une seule seance. */
+export function seanceDAjout(g, seance) {
+  if (!(g.formule === "duo" && g.seances)) return { cle: "" };
+  const cle = String(seance || "");
+  return g.seances.some(x => x.cle === cle) ? { cle } : { erreur: "seance" };
+}
+/* photos : [{ id, nom, r }], leurs images deja rangees sous cet id. */
+export function ajouterPhotos(g, { seance, photos }) {
+  const s = seanceDAjout(g, seance);
+  if (s.erreur) return s;
+  const cle = s.cle, duBloc = (p) => !cle || p.s === cle;
+  const noms = new Set(g.photos.filter(duBloc).map(p => p.nom)), ids = new Set(g.photos.map(p => p.id));
+  const liste = (Array.isArray(photos) ? photos : [])
+    .filter(p => p && idPhotoValide(p.id) && !ids.has(p.id) && p.nom && !noms.has(p.nom))
+    .sort((a, b) => ordreDesNoms(a.nom, b.nom));
+  if (g.photos.length + liste.length > PHOTOS_MAX_GALERIE) return { erreur: "trop" };
+  if (!liste.length) return { photos: [] };
+  const recues = new Set(g.recues || []);
+  /* la photo de bienvenue que la cliente voyait jusque-la */
+  const enLigne = g.statut !== "preparation" && !(cle && (g.seances || []).some(x => x.cle === cle && !x.prete));
+  const visibles = g.photos.filter(p => recues.has(p.id) && duBloc(p));
+  const choisie = cle ? ((g.couvertures || {})[cle] || g.couverture) : g.couverture;
+  if (enLigne && visibles.length && !visibles.some(p => p.id === choisie)) {
+    const auto = visibles.find(p => Number(p.r) > 1.2) || visibles[0];
+    if (cle) g.couvertures = { ...(g.couvertures || {}), [cle]: auto.id }; else g.couverture = auto.id;
+  }
+  const ajoutees = [];
+  for (const p of liste) {
+    if (noms.has(p.nom) || ids.has(p.id)) continue;      // deux fois le meme nom dans le lot
+    const nouvelle = { id: p.id, nom: p.nom };
+    const r = Number(p.r);
+    if (r > 0.2 && r < 5) nouvelle.r = Math.round(r * 1000) / 1000;
+    if (cle) nouvelle.s = cle;
+    /* devant la premiere photo de sa seance dont le nom vient apres le sien ;
+       sinon apres la derniere de sa seance */
+    let i = g.photos.findIndex(x => duBloc(x) && ordreDesNoms(x.nom, p.nom) > 0);
+    if (i < 0) {
+      let dernier = -1;
+      g.photos.forEach((x, k) => { if (duBloc(x)) dernier = k; });
+      i = dernier >= 0 ? dernier + 1 : (cle === SEANCES_DUO[0] ? 0 : g.photos.length);
+    }
+    g.photos.splice(i, 0, nouvelle);
+    noms.add(p.nom); ids.add(p.id); recues.add(p.id); ajoutees.push(nouvelle);
+  }
+  g.recues = g.photos.map(p => p.id).filter(id => recues.has(id));
+  return { photos: ajoutees };
+}
+
 /* ---------- suppression ---------- */
 /* Par paquets de 25 en parallele : une galerie de 400 photos, c'est 800
    images a effacer, et le menage planifie n'a que quelques dizaines de

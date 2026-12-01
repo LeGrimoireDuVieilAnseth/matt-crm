@@ -8,6 +8,8 @@
 //        photos:[{nom, seance}], transferts {grossesse, naissance}
 //   POST {action:"ajouter-seance", g, seance, transfert, photos:[{nom}]} : la naissance, plus tard
 //   POST {action:"images", g, items:[{id, t, v}]}  : vignettes et apercus, en base64
+//   POST {action:"ajouter-photos", g, seance, items:[{nom, t, v, r}]} : des photos en plus dans une
+//        galerie deja envoyee (photos oubliees), visibles aussitot
 //   POST {action:"publier", g}                     : la galerie (ou la seance ajoutee) devient visible
 //   POST {action:"quota", g, quota}                : le total de retouches comprises
 //   POST {action:"transfert", g, lien, seance}     : remplacer le lien "tout telecharger"
@@ -24,6 +26,7 @@
 // bande passante a chaque ouverture.
 import { galerieStore, creerGalerie, lireGalerie, enregistrer, supprimerGalerie, lienValide, ligneIndex,
          normaliserJeton, idPhotoValide, ajouterSeance, nouveauChoix, quotaSaisi, comprisesDe,
+         ajouterPhotos, seanceDAjout, dernierNumero, nomDePhoto, PHOTOS_MAX_GALERIE,
          POIDS_MAX_VIGNETTE, POIDS_MAX_APERCU, IMAGES_PAR_ENVOI } from "../mbs-galeries.mjs";
 import { crmStore, loadData } from "../mbs-lib.mjs";
 import { sendMail } from "../mbs-mail.mjs";
@@ -225,6 +228,50 @@ export default async (request) => {
     if (r.erreur) return json({ ok: false, error: r.erreur }, 400);
     await enregistrer(store, g);
     return json({ ok: true, photos: r.photos, adresse: adresseGalerie(g.jeton, g.marque) });
+  }
+
+  /* ---------- des photos en plus ----------
+     La galerie est deja chez la cliente et Matt avait oublie des photos
+     (01/12/2026). Elles arrivent ici AVEC leurs images, par petits paquets,
+     et sont visibles aussitot, sur le meme lien. Une photo deja dans la
+     galerie (meme nom, meme seance) n'est pas reprise. */
+  if (corps.action === "ajouter-photos") {
+    const s = seanceDAjout(g, corps.seance);
+    if (s.erreur) return json({ ok: false, error: s.erreur }, 400);
+    const items = Array.isArray(corps.items) ? corps.items.slice(0, IMAGES_PAR_ENVOI) : [];
+    const dejaLa = new Set(g.photos.filter(p => !s.cle || p.s === s.cle).map(p => p.nom));
+    const deja = [], refusees = [], pretes = [];
+    let numero = dernierNumero(g);
+    for (const it of items) {
+      const nom = nomDePhoto(it && it.nom);
+      if (dejaLa.has(nom)) { deja.push(nom); continue; }
+      const t = image(it && it.t, POIDS_MAX_VIGNETTE), v = image(it && it.v, POIDS_MAX_APERCU);
+      if (!t || !v) { refusees.push(nom); continue; }
+      dejaLa.add(nom);
+      pretes.push({ id: "p" + String(++numero).padStart(3, "0"), nom, r: it.r, t, v });
+    }
+    if (g.photos.length + pretes.length > PHOTOS_MAX_GALERIE) return json({ ok: false, error: "trop" }, 400);
+    let ajoutees = [], total = g.photos.length;
+    if (pretes.length) {
+      /* Les images d'abord : une photo n'entre dans la galerie qu'une fois
+         ses deux images rangees. */
+      for (const p of pretes) {
+        await store.set("t-" + g.jeton + "-" + p.id, p.t);
+        await store.set("v-" + g.jeton + "-" + p.id, p.v);
+      }
+      /* Puis la galerie, RELUE a l'instant : la cliente est peut-etre en
+         train de poser ses coeurs, et reecrire une galerie lue plusieurs
+         secondes plus tot effacerait ce qu'elle vient de faire. */
+      const frais = await lireGalerie(store, g.jeton);
+      if (!frais) return json({ ok: false, error: "introuvable" }, 404);
+      const r = ajouterPhotos(frais, { seance: s.cle, photos: pretes.map(p => ({ id: p.id, nom: p.nom, r: p.r })) });
+      if (r.erreur) return json({ ok: false, error: r.erreur }, 400);
+      ajoutees = r.photos;
+      await enregistrer(store, frais);
+      total = frais.photos.length;
+    }
+    return json({ ok: true, ajoutees: ajoutees.map(p => ({ id: p.id, nom: p.nom })), deja, refusees, total,
+                  adresse: adresseGalerie(g.jeton, g.marque) });
   }
 
   /* ---------- publier ----------
