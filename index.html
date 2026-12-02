@@ -6291,9 +6291,11 @@ async function openCodesResa(){
       <div class="row">
         <div class="row-main">
           <div class="t" style="letter-spacing:.08em">${esc(c.code)}</div>
-          <div class="s">${esc(c.beneficiaire||"Sans nom")} · créé le ${new Date(c.createdAt).toLocaleDateString("fr-FR")}</div>
+          <div class="s" style="white-space:normal">${esc(c.beneficiaire||"Sans nom")} · ${esc(({grossesse:"grossesse",naissance:"naissance",bebe:"bébé",famille:"famille"})[c.seance]||"naissance")}${c.formule?" · "+esc(c.formule):""} · créé le ${new Date(c.createdAt).toLocaleDateString("fr-FR")}</div>
         </div>
-        <div class="row-end"><button class="btn sm danger" onclick="supprimerCodeResa('${esc(c.brut)}','${esc(c.code)}')">Supprimer</button></div>
+        <div class="row-end" style="display:flex;gap:6px">
+          <button class="btn sm ghost" onclick="copierTexteGal(lienDuCode('${esc(c.code)}'),'Lien copié')">Copier le lien</button>
+          <button class="btn sm danger" onclick="supprimerCodeResa('${esc(c.brut)}','${esc(c.code)}')">Supprimer</button></div>
       </div>`).join("")+`</div>`;
   }catch(e){
     const box=document.getElementById("resaListe");
@@ -8257,6 +8259,20 @@ function openLienResa(){
       <button class="btn wide" id="lrCreer" onclick="creerLienSurMesure()">Créer le lien à ce prix</button>
       <div style="font-size:12px;color:var(--ink-3);line-height:1.5;margin:6px 0 14px">Elle verra ces montants sur une page à elle (et non sur le site), qui ne sert qu'une fois et reste valable 60 jours. Le prix est gardé sur le serveur : personne ne peut le changer.</div>
     </div>
+    <label style="display:flex;gap:9px;align-items:center;font-size:14px;font-weight:600;margin:0 0 10px;cursor:pointer">
+      <input type="checkbox" id="lrPaye" onchange="basculerPayeResa()" style="width:auto"> Séance déjà payée (rien à régler)</label>
+    <div id="lrPayeBloc" style="display:none">
+      <div class="field"><label>Formule déjà payée <span style="font-weight:400;opacity:.6">facultatif</span></label>
+        <select id="lrPayeFormule" onchange="majLienResa()">
+          <option value="">Sans préciser</option>
+          <option value="Mini-shoot">Mini-shoot (sans les brutes)</option>
+          <option value="Confort">Confort</option>
+          <option value="Prestige">Prestige</option>
+          <option value="Essentielle">Essentielle (ancienne, avec les brutes)</option></select></div>
+      <div class="field"><label>Son prénom (facultatif)</label><input id="lrPayePrenom" autocomplete="off" placeholder="Julie" oninput="majLienResa()"></div>
+      <button class="btn wide" id="lrPayeCreer" onclick="creerLienPaye()">Créer le lien sans paiement</button>
+      <div style="font-size:12px;color:var(--ink-3);line-height:1.5;margin:6px 0 14px">Elle choisit sa date et son heure sur le site, sans rien payer. Le lien ne sert qu'une fois et reste valable 12 mois. Aucune recette n'est comptée : la séance a déjà été encaissée.</div>
+    </div>
     <div class="card" id="lrResume" style="padding:12px 14px;font-size:13.5px;line-height:1.55;margin-bottom:14px"></div>
     <div class="field"><label>Son numéro (facultatif)</label>
       <input id="lrTel" type="tel" inputmode="tel" autocomplete="off" placeholder="06 12 34 56 78" oninput="majLienResa()">
@@ -8272,8 +8288,48 @@ function openLienResa(){
       <button class="btn ghost sm" style="flex:1" onclick="copierTexteGal(document.getElementById('lrMessage').value,'Message copié')">Copier le message</button>
       <a class="btn ghost sm" style="flex:1" id="lrVoir" href="#" target="_blank" rel="noopener">Voir la page</a></div>`);
   lrSurMesure=null;
+  lrPayeLien=null;
   majLienResa(true);
   chargerNoelLienResa();
+}
+/* ---------- la seance deja payee (02/12/2026, demande de Matt) ----------
+   Une cliente a deja regle (la seconde seance d'un pack qu'elle n'a jamais
+   calee, un reglement fait autrement) : le lien ne demande aucun paiement,
+   elle choisit seulement sa date. C'est un code de reservation (le meme que
+   « Générer un code de réservation »), porte par l'adresse du site
+   (?code=K7M4PQ) pour qu'elle n'ait rien a taper. Usage unique, 12 mois,
+   AUCUNE ligne de recette : la seance a deja ete comptee. */
+let lrPayeLien=null;    // { lien, sig } : le dernier lien cree, et ce qu'il porte
+const lienDuCode=code=>SITE_MBS+"/?code="+encodeURIComponent(code);
+function signaturePayeResa(){
+  return JSON.stringify({ s:document.getElementById("lrSeance").value, f:document.getElementById("lrPayeFormule").value });
+}
+function basculerPayeResa(){
+  const on=document.getElementById("lrPaye").checked;
+  /* L'un ou l'autre : un prix convenu se paie, une seance deja payee non. */
+  if(on){ document.getElementById("lrPrix").checked=false; document.getElementById("lrPrixBloc").style.display="none"; }
+  document.getElementById("lrPayeBloc").style.display=on?"":"none";
+  /* Un lien deja paye vaut pour UNE seance : le pack n'a pas de sens ici. */
+  const s=document.getElementById("lrSeance"), pack=s.querySelector('option[value="duo"]');
+  if(pack) pack.disabled=on;
+  if(on && s.value==="duo") s.value="naissance";
+  majLienResa(true);
+}
+async function creerLienPaye(){
+  if(!CLOUD){ alert("Disponible seulement en ligne : le lien est gardé sur le serveur."); return; }
+  const b=document.getElementById("lrPayeCreer"); b.disabled=true; b.textContent="Création...";
+  const sig=signaturePayeResa();
+  try{
+    const r=await fetch(CP_API,{method:"POST",headers:apiHeaders(true),body:JSON.stringify({ action:"resa-creer",
+      seance:document.getElementById("lrSeance").value, formule:document.getElementById("lrPayeFormule").value,
+      beneficiaire:document.getElementById("lrPayePrenom").value.trim(), note:"Lien de réservation, séance déjà payée" })});
+    if(r.status===401){ handleUnauthorized(); return; }
+    const j=await r.json();
+    if(!j||!j.ok||!j.code) throw new Error("");
+    lrPayeLien={ lien:lienDuCode(j.code), sig };
+    toast("Lien créé");
+    majLienResa(true);
+  }catch(e){ alert("Le lien n'a pas pu être créé. Réessaie dans un instant."); b.disabled=false; b.textContent="Créer le lien sans paiement"; }
 }
 /* ---------- le prix sur mesure ---------- */
 let lrSurMesure=null;   // { lien, sig } : le dernier lien cree, et ce qu'il porte
@@ -8294,6 +8350,11 @@ function prixGrilleLienResa(){
 }
 function basculerPrixResa(){
   const on=document.getElementById("lrPrix").checked;
+  /* L'un ou l'autre : voir basculerPayeResa. */
+  if(on && document.getElementById("lrPaye").checked){
+    document.getElementById("lrPaye").checked=false; document.getElementById("lrPayeBloc").style.display="none";
+    const pack=document.querySelector('#lrSeance option[value="duo"]'); if(pack) pack.disabled=false;
+  }
   document.getElementById("lrPrixBloc").style.display=on?"":"none";
   if(on && !document.getElementById("lrTotal").value){
     const p=prixLienResa();   // pendant Noel, on part du prix de Noel
@@ -8329,8 +8390,10 @@ async function creerLienSurMesure(){
 let lrMessageAuto="";
 function majLienResa(premier){
   const seance=document.getElementById("lrSeance").value, duo=seance==="duo";
-  document.getElementById("lrSimple").style.display=duo?"none":"";
-  document.getElementById("lrDuo").style.display=duo?"":"none";
+  /* Seance deja payee : ni formule a vendre ni prix, voir basculerPayeResa. */
+  const paye=document.getElementById("lrPaye").checked;
+  document.getElementById("lrSimple").style.display=(duo||paye)?"none":"";
+  document.getElementById("lrDuo").style.display=(duo&&!paye)?"":"none";
   let lien, prix, quoi, titre, quand="votre date et votre heure";
   if(duo){
     const g=document.getElementById("lrDuoG").value, n=document.getElementById("lrDuoN").value;
@@ -8388,9 +8451,27 @@ function majLienResa(premier){
     sousTitre="<s>"+barre+" €</s> <b>"+prix+" €</b> (prix de Noël), acompte en ligne de "+acompte+" €, solde le jour de la séance.";
     quoi+=", au prix de Noël de "+prix+" €";
   } else sousTitre=prix+" €, acompte en ligne de "+acompte+" €, solde le jour de la séance.";
+  /* Seance deja payee : le lien vient du serveur (creerLienPaye), comme pour
+     un prix convenu. Tant qu'il n'est pas cree, ou si Matt change la seance
+     ou la formule apres, il n'y a pas de lien a envoyer. */
+  let msgPaye="";
+  if(paye){
+    const mot={grossesse:"grossesse",naissance:"naissance",bebe:"bébé"}[seance]||"naissance";
+    const f=document.getElementById("lrPayeFormule").value;
+    pret=!!(lrPayeLien && lrPayeLien.sig===signaturePayeResa());
+    lien=pret?lrPayeLien.lien:"[le lien apparaît dès que tu as créé le lien sans paiement]";
+    titre="Séance "+mot+(f?", formule "+f:"")+" : déjà payée";
+    sousTitre="Rien à régler en ligne : elle choisit seulement sa date et son heure. Aucune recette n'est comptée.";
+    const cr=document.getElementById("lrPayeCreer");
+    if(cr){ cr.textContent=pret?"Lien créé ✓":"Créer le lien sans paiement"; cr.disabled=pret; }
+    const p=document.getElementById("lrPayePrenom").value.trim();
+    msgPaye="Bonjour"+(p?" "+p:"")+",\n\nVoici le lien pour réserver votre séance "+mot
+      +". Elle est déjà réglée : il ne vous reste qu'à choisir votre date et votre heure, il n'y a rien à payer.\n\n"
+      +lien+"\n\nÀ très vite,\nMatt, Mybabyshoot";
+  }
   document.getElementById("lrResume").innerHTML=`<b>${esc(titre)}</b><br>${sousTitre}
     <div style="font-size:12px;color:var(--ink-3);margin-top:6px;word-break:break-all">${esc(lien)}</div>`;
-  const msg="Bonjour"+(perso&&document.getElementById("lrPrenom").value.trim()?" "+document.getElementById("lrPrenom").value.trim():"")
+  const msg=paye ? msgPaye : "Bonjour"+(perso&&document.getElementById("lrPrenom").value.trim()?" "+document.getElementById("lrPrenom").value.trim():"")
     +",\n\nVoici le lien pour réserver "+quoi+". Tout est déjà choisi : il ne vous reste qu'à choisir "+quand
     +", puis à régler l'acompte de "+acompte+" € en ligne.\n\n"+lien+"\n\nÀ très vite,\nMatt, Mybabyshoot";
   const zone=document.getElementById("lrMessage");
@@ -8399,16 +8480,20 @@ function majLienResa(premier){
   else if(zone.value.indexOf(SITE_MBS)>=0){
     if(avert) avert.style.display="";
     /* Message retouche a la main : on remplace seulement le lien. */
-    zone.value=zone.value.replace(/(https:\/\/www\.mybabyshoot\.fr\/(\?seance=|reserver\.html\?c=)[^\s]*|\[le lien apparaît[^\]]*\])/g,lien);
+    zone.value=zone.value.replace(/(https:\/\/www\.mybabyshoot\.fr\/(\?seance=|\?code=|reserver\.html\?c=)[^\s]*|\[le lien apparaît[^\]]*\])/g,lien);
   }
   const tel=document.getElementById("lrTel").value.replace(/[^\d+]/g,"");
   const intl=tel.replace(/^\+/,"").replace(/^0(\d{9})$/,"33$1");
   const corps=()=>encodeURIComponent(document.getElementById("lrMessage").value);
-  const sms=document.getElementById("lrSms"), wa=document.getElementById("lrWa");
-  [sms,wa].forEach(b=>{ b.style.opacity=pret?"":".45"; });
-  sms.onclick=(e)=>{ if(!pret){ e.preventDefault(); toast("Crée d'abord le lien à ce prix"); return; } sms.href="sms:"+tel+"?&body="+corps(); };
-  wa.onclick=(e)=>{ if(!pret){ e.preventDefault(); toast("Crée d'abord le lien à ce prix"); return; } wa.href="https://wa.me/"+intl+"?text="+corps(); };
-  document.getElementById("lrVoir").href=lien;
+  const sms=document.getElementById("lrSms"), wa=document.getElementById("lrWa"), voir=document.getElementById("lrVoir");
+  const dabord=paye?"Crée d'abord le lien sans paiement":"Crée d'abord le lien à ce prix";
+  [sms,wa,voir].forEach(b=>{ b.style.opacity=pret?"":".45"; });
+  sms.onclick=(e)=>{ if(!pret){ e.preventDefault(); toast(dabord); return; } sms.href="sms:"+tel+"?&body="+corps(); };
+  wa.onclick=(e)=>{ if(!pret){ e.preventDefault(); toast(dabord); return; } wa.href="https://wa.me/"+intl+"?text="+corps(); };
+  /* Tant que le lien n'existe pas, « Voir la page » n'ouvre rien (avant, il
+     ouvrait une adresse faite du texte d'attente). */
+  voir.href=pret?lien:"#";
+  voir.onclick=(e)=>{ if(!pret){ e.preventDefault(); toast(dabord); } };
 }
 
 /* ============================================================

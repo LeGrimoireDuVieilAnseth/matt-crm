@@ -62,9 +62,14 @@ export async function confirmerReservationBon({ store, lockId, now, md, suppleme
      paiement : en creer une ferait compter le pack deux fois dans le
      tableau de bord des ventes. (Le supplement du dimanche, lui, est une
      vraie recette : il a sa propre ligne.) */
+  /* 02/12/2026 : un code de reservation sert aussi pour TOUTE seance deja
+     reglee (lien « Séance déjà payée » du CRM : un pack jamais termine, un
+     reglement fait autrement). La fiche, la notification et le mail ne
+     parlent donc plus de « seconde séance du pack », mais d'une seance deja
+     reglee, ce qui est vrai dans les deux cas. */
   const estResa = md.kind === "reservation";
   const detail = estResa
-    ? "Code de réservation " + prettyGift(md.coupon) + (md.formule ? " (" + md.formule + ")" : "") + "."
+    ? "Code de réservation " + prettyGift(md.coupon) + "."
     : "Bon cadeau " + prettyGift(md.coupon) + " (-" + md.remise + " €, séance " + md.totalPlein + " €).";
   const phraseSup = sup ? " Séance un dimanche de décembre : supplément de " + sup + " € réglé en ligne." : "";
 
@@ -83,7 +88,10 @@ export async function confirmerReservationBon({ store, lockId, now, md, suppleme
     date: md.date, time: md.time, place: PLACE, status: "A venir",
     ...(miniBon ? { duree: 45 } : {}),
     notes: estResa
-      ? "Seconde séance du pack, déjà réglée. La cliente a choisi son créneau elle-même avec son code. "
+      /* « Formule X » : la galerie du CRM relit ce mot pour proposer la
+         bonne formule (et rappeler si les photos brutes sont comprises). */
+      ? "Séance déjà réglée : la cliente a choisi son créneau elle-même, avec son lien ou son code. "
+        + (md.formule ? "Formule " + md.formule + precisionBon + ". " : "")
         + detail + phraseSup + " Rien à encaisser."
       : "Réservation en ligne réglée avec un bon cadeau. "
         + (miniBon ? "Formule Mini-shoot spécial Noël (45 min, 5 photos retouchées, sans les photos brutes). "
@@ -107,7 +115,7 @@ export async function confirmerReservationBon({ store, lockId, now, md, suppleme
     total: String(sup), acompte: String(sup), statut: "Solde",
     date: new Date(now).toISOString().slice(0, 10), dueDate: md.date,
     notes: "Séance du dimanche " + frDate(md.date) + " (studio ouvert exceptionnellement en décembre) : supplément réglé en ligne via Stripe."
-      + (estResa ? " Seconde séance du pack." : " Séance réglée par le bon cadeau " + prettyGift(md.coupon) + "."),
+      + (estResa ? " Séance déjà réglée (code de réservation " + prettyGift(md.coupon) + ")." : " Séance réglée par le bon cadeau " + prettyGift(md.coupon) + "."),
     stripeSession: supplement.session || "", giftCode: md.coupon,
     ...(supplement.facture && supplement.facture.numero ? { facture: supplement.facture.numero } : {})
   });
@@ -143,7 +151,7 @@ export async function confirmerReservationBon({ store, lockId, now, md, suppleme
 
   try {
     await notifyAll(
-      estResa ? "Seconde séance calée" : "Nouvelle réservation (bon cadeau)",
+      estResa ? "Séance déjà réglée : date choisie" : "Nouvelle réservation (bon cadeau)",
       name + " · " + typeLbl + " le " + frDate(md.date) + " à " + md.time + " · "
         + (sup ? "supplément dimanche " + sup + " € réglé" : "rien à encaisser"),
       "/"
@@ -155,7 +163,7 @@ export async function confirmerReservationBon({ store, lockId, now, md, suppleme
     const html =
       "<p>Bonjour " + (md.prenom || "") + " !</p>" +
       (estResa
-        ? "<p>C'est noté, votre seconde séance est réservée.</p>"
+        ? "<p>C'est noté, votre séance est réservée.</p>"
         : "<p>Tout d'abord, j'espère que ce cadeau vous fait plaisir !</p>") +
       "<p>Votre réservation est bien confirmée.</p>" +
       "<ul>" +

@@ -86,7 +86,8 @@ export default async (request) => {
         if (!c || c.kind !== "reservation" || c.usedAt || c.disabled) continue;
         if (c.expiresAt && now > c.expiresAt) continue;
         resas.push({ code: prettyGift(g.code), brut: g.code, beneficiaire: c.beneficiaire || "",
-                     seance: c.seance || "naissance", createdAt: c.createdAt, expiresAt: c.expiresAt });
+                     seance: c.seance || "naissance", formule: c.formule || "",
+                     createdAt: c.createdAt, expiresAt: c.expiresAt });
       }
       return json({ ok: true, resas });
     }
