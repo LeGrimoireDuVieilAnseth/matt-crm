@@ -2415,7 +2415,11 @@ function renderChatConv(conv){
   box.innerHTML=(conv.messages||[]).map(m=>{
     const cls=m.role==="user"?"visiteur":(m.role==="matt"?"matt":"ia");
     const who=m.role==="user"?"Visiteur":(m.role==="matt"?"Toi":"Assistant");
-    return `<div class="cmsg ${cls}"><div class="cmsg-who">${who}</div>${esc(m.content).replace(/\n/g,"<br>")}</div>`;
+    // le bouton que l'assistant a propose sous sa reponse (09/12/2026)
+    const BOUTONS_CHAT={utiliser_bon:"Utiliser mon bon cadeau",utiliser_code:"Entrer mon code et choisir ma date",reserver:"Réserver ma date",offrir_bon:"Offrir un bon cadeau",tarifs:"Voir les formules et les prix",galerie:"Voir la galerie photo",avis:"Lire les avis",itineraire:"Itinéraire vers le studio",appeler:"Appeler Matt",whatsapp:"Écrire à Matt sur WhatsApp"};
+    const bt=m.bouton&&BOUTONS_CHAT[m.bouton.d]
+      ? `<div style="margin-top:6px;font-size:12px;color:var(--ink-3)">Bouton proposé : <b>${esc(BOUTONS_CHAT[m.bouton.d])}</b>${m.bouton.code?" (code "+esc(m.bouton.code)+")":""}</div>` : "";
+    return `<div class="cmsg ${cls}"><div class="cmsg-who">${who}</div>${esc(m.content).replace(/\n/g,"<br>")}${bt}</div>`;
   }).join("");
 
   box.dataset.conv = String(chatConvId||"");

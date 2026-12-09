@@ -206,10 +206,13 @@ export function creneauMiniValide(date, time, jour = todayISOParis()){
    - avec un bon cadeau, un code de seconde seance (pack) : le dimanche est
      possible, en reglant les 60 euros en ligne pour confirmer.
    La date de la SEANCE compte (un dimanche de decembre 2026), pas l'habillage
-   de Noel. A garder identique a DIMANCHES_DECEMBRE dans app.js. */
+   de Noel. A garder identique a DIMANCHES_DECEMBRE dans app.js.
+   SUPPLEMENT RETIRE le 09/12/2026 (Matt) : les dimanches restent ouverts, SANS supplement. A 0, tout le reste
+   s'efface de lui-meme (pas de ligne sur la facture, pas de paiement du supplement avec un bon). Pour le remettre :
+   le meme chiffre ici, dans app.js et dans reserver.html (site), et les textes du site et du chat. */
 export const DIMANCHES_DECEMBRE = {
   dates: ["2026-12-06", "2026-12-13", "2026-12-20", "2026-12-27"],
-  supplement: 50,
+  supplement: 0,
   fenetre: 240   // minutes : le creneau d'une seance habituelle, face a un mini-shoot
 };
 export function dimancheOuvert(date){ return DIMANCHES_DECEMBRE.dates.includes(String(date || "")); }
