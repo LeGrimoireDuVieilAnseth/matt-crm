@@ -11408,7 +11408,71 @@ function blocMailFinal(c){
     h+=`<button class="btn ghost wide sm" style="margin-bottom:4px" onclick="openMailFinal('${c.id}',{sansFacture:true})">
       <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>
       ${m&&m.date?"Renvoyer":"Envoyer"} la galerie seule (sans facture)</button>`;
+  /* La facture seule (13/12/2026, Matt) : la galerie est partie sans elle,
+     ou la cliente vient de regler au studio. Le serveur reprend la facture
+     qui existe deja pour cette cliente : renvoyer ne cree pas de second
+     numero. Pas de bouton pour une seance offerte (rien a facturer a celle
+     qui vient) ni pour un mariage. */
+  if(nomBouton==="galerie + facture"){
+    const fe=c.factureEnvoyee;
+    if(fe&&fe.date&&!(m&&m.facture===fe.numero)){
+      h+=`<div style="display:flex;align-items:center;gap:9px;color:var(--ok);font-size:13px;font-weight:600;margin:8px 2px 6px">
+        <svg viewBox="0 0 24 24" style="flex:0 0 16px;width:16px;height:16px;stroke:currentColor;stroke-width:2;fill:none;stroke-linecap:round;stroke-linejoin:round"><path d="M20 6L9 17l-5-5"/></svg>
+        Facture ${esc(fe.numero||"")} envoyée seule le ${fmtDate(fe.date.slice(0,10))}</div>`;
+    }
+    h+=`<button class="btn ghost wide sm" style="margin-bottom:4px" onclick="envoyerFactureClient('${c.id}')">
+      <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 15h6M9 11h3"/></svg>
+      ${factureDejaEnvoyee(c)?"Renvoyer":"Envoyer"} la facture seule</button>`;
+  }
   return h;
+}
+/* Le paiement que facture le serveur (crm-mail-final.js, factureDeSolde) :
+   le plus recent de la cliente, dans sa marque. Meme regle ici, pour que
+   la question posee a Matt montre les montants qui partiront. */
+function paiementFacture(c){
+  const marque=c.brand==="matt-la-photo"?"matt-la-photo":"mybabyshoot";
+  return (DB.paiements||[]).filter(p=>p.clientId===c.id&&p.brand===marque)
+    .sort((a,b)=>(b.createdAt||0)-(a.createdAt||0))[0]||null;
+}
+async function envoyerFactureClient(id){
+  const c=clientById(id); if(!c) return;
+  if(!c.email){ toast("Cette fiche n'a pas d'adresse email"); return; }
+  const p=paiementFacture(c);
+  if(!p||!num(p.total)){ toast("Aucun montant enregistré : ajoute le paiement d'abord"); return; }
+  const f=factureDejaEnvoyee(c);
+  const solde=num(p.total)-num(p.acompte);
+  const question=f
+    ? "Renvoyer la facture"+(f.numero?" n° "+f.numero:"")+" à "+c.name+" ?\n\nLa même facture, sans nouveau numéro."
+    : "Envoyer la facture à "+c.name+" ("+c.email+") ?\n\nSéance "+euros(num(p.total))+", solde réglé "+euros(solde)+".";
+  if(!confirm(question)) return;
+  toast("Envoi de la facture...");
+  try{
+    const res=await fetch(MAIL_FINAL_ENDPOINT,{
+      method:"POST", headers:apiHeaders(true),
+      /* apresGalerie : le mail ne dit pas « je vous envoie la galerie
+         des qu'elle est prete » a une cliente qui l'a deja recue. */
+      body:JSON.stringify({ clientId:c.id, factureSeule:true, apresGalerie:!!(c.mailFinal&&c.mailFinal.date) })
+    });
+    if(res.status===401){ handleUnauthorized(); return; }
+    const j=await res.json().catch(()=>({}));
+    if(!res.ok||!j.ok){
+      const raisons={ sans_facture:"Aucun montant enregistré : ajoute le paiement d'abord.",
+                      bon_cadeau:"Séance offerte : la facture est déjà partie chez l'acheteur du bon.",
+                      sans_email:"Cette fiche n'a pas d'adresse email.",
+                      introuvable:"Fiche introuvable côté serveur, synchronise puis réessaie.",
+                      marque:"Pas de facture pour un mariage ici.",
+                      envoi:"L'envoi a échoué. Vérifie la configuration mail dans Netlify.",
+                      indisponible:"Serveur momentanément indisponible." };
+      toast(raisons[j.error]||"Envoi impossible");
+      return;
+    }
+    // Le serveur ne touche pas aux donnees : c'est le CRM qui note.
+    c.factureEnvoyee={ date:new Date().toISOString(), numero:j.facture||"" };
+    if(j.factureCreee) p.statut="Solde";
+    saveDB();
+    openFiche(id);
+    toast("Facture "+(j.facture||"")+" envoyée");
+  }catch(e){ toast("Pas de réseau, réessaie"); }
 }
 /* La facture de solde est-elle deja partie ? Au studio (bouton facture de
    la seance), ou avec un premier mail galerie. */
@@ -11416,6 +11480,8 @@ function factureDejaEnvoyee(c){
   const s=(DB.seances||[]).filter(x=>x.clientId===c.id && x.factureEnvoyee && x.factureEnvoyee.date)
     .sort((a,b)=>String(b.factureEnvoyee.date).localeCompare(String(a.factureEnvoyee.date)))[0];
   if(s) return {date:s.factureEnvoyee.date, numero:s.factureEnvoyee.numero||""};
+  /* Envoyee seule depuis la fiche (bouton « Envoyer la facture seule »). */
+  if(c.factureEnvoyee && c.factureEnvoyee.date) return {date:c.factureEnvoyee.date, numero:c.factureEnvoyee.numero||""};
   if(c.mailFinal && c.mailFinal.date && c.mailFinal.facture) return {date:c.mailFinal.date, numero:c.mailFinal.facture};
   /* Ou toute seule, quand le solde a ete regle en ligne par lien. */
   const pl=(DB.paiements||[]).find(p=>p&&p.clientId===c.id&&p.soldeEnLigne&&p.soldeEnLigne.facture);

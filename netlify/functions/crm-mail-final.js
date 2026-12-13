@@ -258,11 +258,17 @@ export default async (request) => {
      que la cliente est encore au studio ou vient d'en sortir, le contexte
      est frais, il n'y a rien a expliquer. */
   if (factureSeule) {
+    /* Envoyee depuis la fiche APRES la galerie (13/12/2026 : Matt avait
+       envoye la galerie seule) : on ne lui annonce pas une galerie qu'elle
+       a deja recue. */
+    const apresGalerie = !!body.apresGalerie || !!(client.mailFinal && client.mailFinal.date);
     const html =
       "<p>Bonjour " + esc(prenomDe(client.name)) + " !</p>" +
       "<p>Merci pour votre confiance et pour ce moment passé ensemble.</p>" +
       "<p>Vous trouverez votre facture en pièce jointe, solde réglé.</p>" +
-      "<p>Vos photos arrivent, je vous envoie la galerie dès qu'elle est prête.</p>" +
+      (apresGalerie
+        ? "<p>J'espère que vous avez pris plaisir à découvrir vos photos.</p>"
+        : "<p>Vos photos arrivent, je vous envoie la galerie dès qu'elle est prête.</p>") +
       "<p>Très belle " + momentDuJour() + " à vous<br>Matt</p>";
     const parti = await sendMail({
       to: client.email,
