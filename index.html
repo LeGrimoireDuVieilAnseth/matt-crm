@@ -3841,10 +3841,7 @@ function renderClients(){
     list=list.filter(c=>c.status!=="Archive");
     nbArchivees=avantFiltre-list.length;
   }
-  if(q) list=list.filter(c=>{
-    const blob=[c.name,c.tel,c.email,c.insta,c.notes,c.type].join(" ").toLowerCase();
-    return blob.includes(q);
-  });
+  if(q) list=list.filter(c=>contientLesMots([c.name,c.tel,c.email,c.insta,c.notes,c.type].join(" "),q));
 
   // tri : celui choisi dans la barre (pour tout le monde depuis le 05/11/2026)
   {
@@ -4339,7 +4336,7 @@ function listerClientesGalerie(){
   const chiffres=q.replace(/\D/g,"");
   const auj=todayStr();
   let l=DB.clients.filter(c=>GAL_MARQUES.includes(c.brand) && (!GAL_MARQUES.includes(FILTER) || c.brand===FILTER));
-  if(q) l=l.filter(c=>sansAccentGal([c.name,c.email,c.insta].join(" ")).includes(q)
+  if(q) l=l.filter(c=>contientLesMots([c.name,c.email,c.insta].join(" "),q)
                      || (chiffres.length>=4 && String(c.tel||"").replace(/\D/g,"").includes(chiffres)));
   else l=l.filter(c=>c.status!=="Archive");
   /* La seance passee la plus recente d'abord ; puis les seances a venir et
@@ -7291,10 +7288,35 @@ function deleteClient(id){
 /* ============================================================
    SEANCES
    ============================================================ */
+/* Le menu « Client » des paiements, seances, rendez-vous et rappels.
+   Les fiches archivees (les anciennes clientes importees, plus de 800) n'y
+   sont pas, SAUF celle deja choisie. Avant le 13/12/2026, ouvert depuis la
+   fiche d'une ancienne cliente, le menu ne pouvait pas la montrer et
+   tombait EN SILENCE sur le premier nom de la liste : Matt a enregistre le
+   paiement d'Axelle sur Alisson. Si la cliente choisie n'existe plus, le
+   menu reste sur « Sans client », jamais sur quelqu'un d'autre. */
 function clientPicker(id,sel,brandForFilter,avecNouveau){
-  const list=DB.clients.filter(c=>c.status!=="Archive").sort((a,b)=>a.name.localeCompare(b.name,"fr"));
+  const list=DB.clients.filter(c=>c.status!=="Archive"||c.id===sel).sort((a,b)=>a.name.localeCompare(b.name,"fr"));
+  const trouve=!!sel&&list.some(c=>c.id===sel);
   const neuf=avecNouveau?'<option value="__new">+ Créer une nouvelle fiche client</option>':"";
-  return `<select id="${id}">${sel?"":'<option value="">Sans client...</option>'}${neuf}${list.map(c=>`<option value="${c.id}" data-b="${c.brand}" ${sel===c.id?"selected":""}>${esc(c.name)} (${BRANDS[c.brand].short})</option>`).join("")}</select>`;
+  return `<select id="${id}">${trouve?"":`<option value="" ${sel?"selected":""}>Sans client...</option>`}${neuf}${list.map(c=>`<option value="${c.id}" data-b="${c.brand}" ${sel===c.id?"selected":""}>${esc(c.name)} (${BRANDS[c.brand].short}${c.status==="Archive"?", archivée":""})</option>`).join("")}</select>`;
+}
+/* Une ancienne cliente qui revient : des qu'on lui enregistre un paiement
+   ou une seance, sa fiche sort des archives. Sinon elle resterait absente
+   des listes (paiements, galeries...) alors qu'elle est de nouveau en
+   cours. Rend vrai si la fiche est sortie. */
+function sortirDesArchives(clientId,statut){
+  const c=clientId?clientById(clientId):null;
+  if(!c||c.status!=="Archive") return false;
+  c.status=statut; return true;
+}
+/* Recherche par mots : « axel de job » trouve « Axelle Dejob ». Chaque mot
+   tape doit se trouver quelque part, dans n'importe quel ordre, sans
+   tenir compte des accents ni des majuscules. */
+function contientLesMots(texte,q){
+  const sa=t=>String(t||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase();
+  const t=sa(texte);
+  return sa(q).split(/\s+/).filter(Boolean).every(m=>t.includes(m));
 }
 function openSeanceEdit(id,clientId){
   const s=id?DB.seances.find(x=>x.id===id):null;
@@ -7400,9 +7422,10 @@ function saveSeance(id){
     DB.clients.push(nc);
     data.clientId=nc.id;
   }
-  if(s){ Object.assign(s,data); saveDB(); closeModal(); openSeance(id); toast("Séance mise à jour"); }
+  const fin=sortirDesArchives(data.clientId,"Confirme")?", fiche sortie des archives":"";
+  if(s){ Object.assign(s,data); saveDB(); closeModal(); openSeance(id); toast("Séance mise à jour"+fin); }
   else { const ns=Object.assign({id:uid(),createdAt:Date.now()},data); DB.seances.push(ns); saveDB(); closeModal();
-    if(data.clientId) openFiche(data.clientId); else openAgenda(); toast("Séance ajoutée"); }
+    if(data.clientId) openFiche(data.clientId); else openAgenda(); toast("Séance ajoutée"+fin); }
 }
 function deleteSeance(id){
   const s=DB.seances.find(x=>x.id===id); const cid=s?s.clientId:null;
@@ -7983,9 +8006,11 @@ function savePay(id){
     dueDate:document.getElementById("pDue").value, notes:document.getElementById("pNotes").value.trim()
   };
   if(!data.total){ toast("Indique au moins un montant total"); return; }
-  if(p){ Object.assign(p,data); saveDB(); closeModal(); openPaiements(); toast("Paiement mis à jour"); }
+  const sortie=sortirDesArchives(data.clientId,"Client");
+  const fin=sortie?", fiche sortie des archives":"";
+  if(p){ Object.assign(p,data); saveDB(); closeModal(); openPaiements(); toast("Paiement mis à jour"+fin); }
   else { DB.paiements.push(Object.assign({id:uid()},data)); saveDB(); closeModal();
-    if(data.clientId) openFiche(data.clientId); else openPaiements(); toast("Paiement ajouté"); }
+    if(data.clientId) openFiche(data.clientId); else openPaiements(); toast("Paiement ajouté"+fin); }
 }
 /* ============================================================
    REGLEMENT D'UN MARIAGE, DIRECTEMENT DANS LA FICHE
