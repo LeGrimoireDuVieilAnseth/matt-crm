@@ -4019,7 +4019,7 @@ const GALC_API="/.netlify/functions/mbs-galerie-cliente";
 /* 30/11/2026 : le Mini-shoot ("mini", SANS les photos brutes) est la premiere
    formule du site ; l'Essentielle reste pour les seances deja vendues, qui
    ont droit aux brutes. Le 4e champ est le rappel affiche a Matt. */
-const GAL_FORMULES=[["mini","Mini-shoot",5,"sans les brutes"],["confort","Confort",15],["prestige","Prestige",0],["essentielle","Essentielle",5,"ancienne formule, avec les brutes"]];
+const GAL_FORMULES=[["mini","Mini-shoot",5,"brutes bloquées"],["confort","Confort",15],["prestige","Prestige",0],["essentielle","Essentielle",5,"ancienne formule, avec les brutes"]];
 const GAL_SEANCES=[["grossesse","Grossesse"],["naissance","Naissance"],["bebe","Bébé"],["famille","Famille"],["duo","Grossesse + naissance"]];
 /* Une galerie a deux seances (formule "duo") : une formule par seance, un
    seul total de retouches a repartir entre les deux. La naissance peut
@@ -4548,8 +4548,8 @@ function produitsPayesDe(c){
 function champProduitsInclusGal(v){
   return `<div class="field"><label>Album et coffret déjà réglés</label>
     <div style="display:flex;gap:14px;flex-wrap:wrap;font-size:13.5px">
-      <label style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="gpPrAlbum"${v&&v.album?" checked":""}> Album (25 à 50 photos)</label>
-      <label style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="gpPrCoffret"${v&&v.coffret?" checked":""}> Coffret en bois (15 photos)</label></div>
+      <label style="display:flex;align-items:center;gap:8px;margin:0;cursor:pointer;font-size:13.5px;color:var(--ink);font-weight:400;letter-spacing:0;text-transform:none"><input type="checkbox" id="gpPrAlbum" style="width:auto;margin:0;flex:none"${v&&v.album?" checked":""}> Album (25 à 50 photos)</label>
+      <label style="display:flex;align-items:center;gap:8px;margin:0;cursor:pointer;font-size:13.5px;color:var(--ink);font-weight:400;letter-spacing:0;text-transform:none"><input type="checkbox" id="gpPrCoffret" style="width:auto;margin:0;flex:none"${v&&v.coffret?" checked":""}> Coffret en bois (15 photos)</label></div>
     <div style="font-size:12px;color:var(--ink-3);margin-top:5px;line-height:1.5">${v&&(v.album||v.coffret)?"D'après sa réservation.":"Rien d'après ses paiements."} Elle choisira leurs photos dans sa galerie, sans repayer.</div></div>`;
 }
 function lireProduitsInclusGal(){
@@ -4678,7 +4678,9 @@ function majQuotaGal(){
   majNotesLienGal();
 }
 /* Sous « Lien pour tout télécharger » : le rappel habituel, ou, pour un
-   Mini-shoot, que les photos brutes ne sont pas comprises (30/11/2026). Il
+   Mini-shoot, que le lien reste BLOQUE (18/12/2026, Matt : « je veux
+   qu'elle soit disponible mais bloquée et qu'elle se débloque une fois que
+   le paiement est effectué »). Avant, on lui disait de laisser vide. Il
    suit la formule choisie, seance par seance dans un pack. */
 function majNotesLienGal(){
   if(!galPrep) return;
@@ -4687,7 +4689,7 @@ function majNotesLienGal(){
     const cle=el.dataset.noteLien;
     const mini=f.libre?false:f.duo?(cle==="grossesse"?f.fg:cle==="naissance"?f.fn:"")==="mini":f.f==="mini";
     el.innerHTML=mini
-      ?`<b style="color:var(--danger)">Mini-shoot : les photos brutes ne sont pas comprises.</b> Laisse ce champ vide, sauf si tu décides de les lui offrir.`
+      ?`<b>Mini-shoot : colle ton lien comme d'habitude, il reste bloqué.</b> Dans sa galerie, elle voit « Vos photos brutes sont prêtes » avec un cadenas, et le lien se débloque tout seul quand elle passe à la formule Confort (+100 €). Pour les lui offrir : bouton « Les lui offrir » dans le détail de la galerie.`
       :"WeTransfer ou SwissTransfer. Facultatif ici : tu peux l'ajouter ou le changer plus tard.";
   });
 }
@@ -4732,8 +4734,8 @@ function dessinerBlocsGal(){
         </div>
         <div id="gpResume-${cle}" style="font-size:13px;color:var(--ink-2);margin-top:8px;line-height:1.5">${b.resume||""}</div>
         ${cle==="naissance"&&!galPrep.ajout?`<div style="font-size:12px;color:var(--ink-3);margin-top:5px;line-height:1.5">Pas encore faite ? Laisse vide : tu ajouteras ses photos plus tard, dans la même galerie.</div>`:""}</div>`;
-    /* Le Mini-shoot ne comprend pas les photos brutes (30/11/2026) : on le
-       rappelle a l'endroit meme ou Matt collerait le lien par habitude. */
+    /* Mini-shoot : le lien reste bloque jusqu'a la formule superieure
+       (18/12/2026) ; on le dit a l'endroit meme ou Matt le colle. */
     const lien=`<div class="field"${plusieurs?' style="margin-bottom:0"':""}><label>Lien pour tout télécharger${plusieurs?" (la "+esc(cle)+")":""}</label>
         <input id="gpTransfert-${cle}" data-lien="${cle}" type="url" inputmode="url" autocomplete="off" placeholder="https://..." value="${esc(b.transfert||"")}">
         <div id="gpLienNote-${cle}" data-note-lien="${cle}" style="font-size:12px;color:var(--ink-3);margin-top:5px;line-height:1.5"></div></div>`;
