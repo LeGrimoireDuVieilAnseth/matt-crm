@@ -58,10 +58,15 @@ export function acompteFor(total){
    demandant de recharger la page, plutot que de facturer autre chose
    que ce que la cliente a vu.
    --------------------------------------------------------------- */
-import { prixTirages } from "./mbs-panier.mjs";
+import { prixTirages, PRODUITS_EN_VENTE } from "./mbs-panier.mjs";
 
 export const PRIX_PHOTO_SUPP = 15;
-export const PRIX_ALBUM = 150;
+export const PRIX_ALBUM = 190; /* 190 EUR depuis le 18/12/2026 (Matt) ; app.js doit dire pareil */
+/* Le coffret en bois (18/12/2026, Matt) : 150 EUR, 15 photos imprimees en
+   13 x 18 comprises (choisies dans la galerie, 1,90 EUR la photo en plus),
+   envoi offert. Le meme prix dans PRIX.coffret (js/app.js du site) et dans
+   COFFRET (mbs-panier.mjs, pour la galerie). */
+export const PRIX_COFFRET = 150;
 /* LE MINI-SHOOT REMPLACE L'ESSENTIELLE (demande de Matt, 30/11/2026).
    Matt : « j'ai un manque a gagner, le fait d'offrir toutes les photos
    brutes sur absolument toutes les formules ». La premiere formule ne
@@ -283,7 +288,7 @@ export function computeMiniAvailability(data, now = Date.now()){
 
 /* Renvoie le prix de la formule, hors frais de deplacement et hors
    remise, ou null si la formule est inconnue. */
-export function prixSeance({ section, gamme, gammes, photos, album, tirages, noel = false } = {}){
+export function prixSeance({ section, gamme, gammes, photos, album, coffret, tirages, noel = false } = {}){
   let base;
   if (section === "mini") {
     base = gamme === OFFRE_MINI.id ? OFFRE_MINI.prix : null;
@@ -299,7 +304,8 @@ export function prixSeance({ section, gamme, gammes, photos, album, tirages, noe
   const n = Math.min(Math.max(parseInt(photos, 10) || 0, 0), 50);
   /* Les tirages commandes des la reservation : leur prix et l'envoi
      viennent de mbs-panier.mjs, comme au comptoir. */
-  return base + n * PRIX_PHOTO_SUPP + (album ? PRIX_ALBUM : 0) + prixTirages(tirages).total;
+  if (coffret && (!PRIX_COFFRET || !PRODUITS_EN_VENTE)) return null;   // cache : pas en vente
+  return base + n * PRIX_PHOTO_SUPP + (album ? PRIX_ALBUM : 0) + (coffret ? PRIX_COFFRET : 0) + prixTirages(tirages).total;
 }
 
 // Libelle francais du type de seance (pour l'agenda et les emails).

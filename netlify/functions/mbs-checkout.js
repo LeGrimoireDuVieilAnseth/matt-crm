@@ -116,7 +116,7 @@ export default async (request) => {
     packNoel = body.section === "duo" && !!body.gammes && await remiseNoelActive();
     const calcule = prixSeance({
       section: body.section, gamme: body.gamme, gammes: body.gammes,
-      photos: body.photos, album: body.album, tirages: body.tirages, noel: packNoel
+      photos: body.photos, album: body.album, coffret: body.coffret, tirages: body.tirages, noel: packNoel
     });
     if (calcule === null) {
       return json({ ok: false, error: "formule",
@@ -212,7 +212,7 @@ export default async (request) => {
       const fixe = Math.min(Number(c.total) || 0, plein);
       total = plein; totalPlein = plein; remise = Math.max(0, plein - fixe);
       acompteImpose = Math.max(1, Math.min(Number(c.acompte) || 0, fixe));
-      body.photos = 0; body.album = false; body.tirages = {}; body.exterieur = null;
+      body.photos = 0; body.album = false; body.coffret = false; body.tirages = {}; body.exterieur = null;
     }
 
     /* Code de reservation : la seance a DEJA ete reglee, c'est la seconde
@@ -413,6 +413,8 @@ export default async (request) => {
         kind: couponCode ? couponKind : "",
         photos: String(Math.min(Math.max(parseInt(body.photos, 10) || 0, 0), 50)),
         album: body.album ? "1" : "",
+        /* Le coffret en bois (18/12/2026). */
+        coffret: body.coffret ? "1" : "",
         /* La formule de chaque seance du pack, "confort+prestige". Sans
            elle, le CRM afficherait un total et Matt ne saurait pas combien
            de photos retoucher, ni pour laquelle des deux seances. */

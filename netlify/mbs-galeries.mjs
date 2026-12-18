@@ -30,6 +30,7 @@ import { getStore } from "@netlify/blobs";
 import { makeCode } from "./mbs-coupons.mjs";
 import { MARQUES_GALERIE } from "./marques.mjs";
 import { nomFinition, inclusPropre } from "./mbs-panier.mjs";
+import { TARIFS } from "./mbs-lib.mjs";
 
 /* "mbs-galeries-clientes", et non "mbs-galeries" : le store "mbs-galerie"
    existe deja, il garde l'ordre des photos de la galerie PUBLIQUE du site.
@@ -155,7 +156,7 @@ export function estExpiree(g, now = Date.now()) {
    suffire a la creation : l'autre s'ajoute plus tard (ajouterSeance).
    quota : le total de retouches comprises, s'il differe des formules. */
 export async function creerGalerie(store, { clientId, prenom, nom, email, formule, formules, quota, seance,
-                                             transfert, transferts, photos, marque, tiragesInclus, now = Date.now() }) {
+                                             transfert, transferts, photos, marque, tiragesInclus, produitsInclus, now = Date.now() }) {
   const duo = formule === "duo", libre = formule === FORMULE_LIBRE;
   let fs = null;
   if (duo) {
@@ -201,6 +202,11 @@ export async function creerGalerie(store, { clientId, prenom, nom, email, formul
     /* Les tirages deja regles a la reservation (18/12/2026) : elle n'aura
        qu'a choisir leurs photos dans la galerie. */
     tiragesInclus: inclusPropre(tiragesInclus),
+    /* Le coffret et l'album deja regles a la reservation (18/12/2026). */
+    produitsInclus: produitsPropres(produitsInclus),
+    /* Les photos brutes d'une galerie Mini-shoot restent bloquees jusqu'au
+       passage a la formule superieure, sauf si Matt les offre. */
+    brutesOffertes: false,
   };
   if (duo) {
     g.formules = fs;
@@ -318,6 +324,63 @@ export async function completerFormats(store, g) {
   return true;
 }
 
+/* ---------- LES PHOTOS BRUTES DU MINI-SHOOT (18/12/2026, Matt) ----------
+   Matt met toujours le lien de toutes les photos brutes. Pour le Mini-shoot,
+   il reste bloque : la cliente le debloque en passant a la Confort (ou
+   au-dessus), ou Matt les lui offre (g.brutesOffertes). Les galeries creees
+   AVANT ce changement gardent l'ancienne regle : un lien pose = offert. */
+const DEBUT_VERROU_BRUTES = 1797604350551;
+export const brutesLibres = (g) => g.brutesOffertes != null ? !!g.brutesOffertes : (g.createdAt || 0) < DEBUT_VERROU_BRUTES;
+export const brutesBloquees = (g) => g.formule === "mini" && !brutesLibres(g);
+
+/* ---------- PASSER A LA FORMULE SUPERIEURE (18/12/2026, Matt) ----------
+   Depuis sa galerie, AVANT d'avoir valide sa selection : Mini-shoot ou
+   ancienne Essentielle -> Confort -> Prestige. Elle regle la difference des
+   tarifs du site (TARIFS.simple, mbs-lib) ; le webhook applique la nouvelle
+   formule (appliquerMontee) : plus de retouches comprises, photos brutes
+   debloquees. Les photos offertes par Matt restent offertes. */
+const RANG_FORMULE = { mini: 0, essentielle: 0, confort: 1, prestige: 2 };
+const CLE_TARIF = { mini: "minishoot", essentielle: "essentielle", confort: "confort", prestige: "prestige" };
+export function monteesPossibles(g) {
+  if ((g.marque || "mybabyshoot") !== "mybabyshoot" || g.formule === FORMULE_LIBRE) return [];
+  if (g.selection && !g.selection.enAttente) return [];
+  const l = [];
+  const pour = (seance, de) => {
+    if (!(de in RANG_FORMULE)) return;
+    ["confort", "prestige"].filter(v => RANG_FORMULE[v] > RANG_FORMULE[de]).forEach(vers => {
+      const prix = (TARIFS.simple[CLE_TARIF[vers]] || 0) - (TARIFS.simple[CLE_TARIF[de]] || 0);
+      if (prix > 0) l.push({ seance, de, vers, nom: NOM_FORMULE[vers], prix, quota: QUOTA[vers], brutes: de === "mini" && !brutesLibres(g) });
+    });
+  };
+  if (g.formule === "duo") (g.seances || []).filter(x => x.prete).forEach(x => pour(x.cle, (g.formules || {})[x.cle]));
+  else pour("", g.formule);
+  return l;
+}
+export function appliquerMontee(g, { seance = "", vers }, info = {}) {
+  const de = g.formule === "duo" ? (g.formules || {})[seance] : g.formule;
+  if (!(de in RANG_FORMULE) || !(vers in RANG_FORMULE) || RANG_FORMULE[vers] <= RANG_FORMULE[de]) return false;
+  const offertes = (g.quota && g.quotaFormule > 0) ? Math.max(0, g.quota - g.quotaFormule) : 0;
+  if (g.formule === "duo") g.formules = { ...g.formules, [seance]: vers }; else g.formule = vers;
+  const base = quotaDesFormules(g.formule, g.formules);
+  g.quotaFormule = base;
+  g.quota = base === 0 ? 0 : base + offertes;
+  g.montees = [...(g.montees || []), { seance, de, vers, at: info.at || Date.now(), montant: info.montant || 0, lien: info.lien || "" }];
+  return true;
+}
+
+/* Le coffret et l'album deja regles : { coffret: true, album: true }. */
+export function produitsPropres(o) {
+  const r = {};
+  if (o && typeof o === "object") ["coffret", "album"].forEach(k => { if (o[k]) r[k] = true; });
+  return r;
+}
+/* Des photos de la galerie, sans doublon (le coffret et l'album peuvent
+   reprendre des photos deja choisies a un premier choix). */
+export function photosPropres(g, ids, max) {
+  const ok = new Set(g.photos.map(p => p.id));
+  return [...new Set((Array.isArray(ids) ? ids : []).map(String))].filter(id => ok.has(id)).slice(0, max);
+}
+
 /* ---------- ce que la cliente voit ----------
    Ni l'email, ni la fiche du CRM : un lien de galerie se transfere a la
    famille, et se lit par-dessus une epaule. */
@@ -332,12 +395,17 @@ export function vuePublique(g) {
   return {
     jeton: g.jeton, prenom: g.prenom, marque: g.marque || "mybabyshoot", formule: g.formule, nomFormule: nomFormuleDe(g),
     quota: g.quota, quotaRestant: quotaRestant(g), offertes, seance: g.seance,
-    transfert: g.transfert, retouches: g.retouches,
-    /* Le Mini-shoot ne comprend pas les photos brutes : la page ne doit pas
-       promettre « le lien pour tout télécharger arrive très vite ». Si Matt
-       colle quand meme un lien (il les offre), le bouton s'affiche. */
-    sansBrutes: g.formule === "mini",
-    sansBrutesSeances: (g.formule === "duo" && g.formules) ? SEANCES_DUO.filter(c => g.formules[c] === "mini") : [],
+    /* Le Mini-shoot ne comprend pas les photos brutes. Depuis le 18/12/2026,
+       Matt met toujours le lien : il reste BLOQUE (jamais envoye a la page)
+       jusqu'au passage a la formule superieure, ou s'il les offre. */
+    transfert: brutesBloquees(g) ? "" : g.transfert, retouches: g.retouches,
+    brutesBloquees: brutesBloquees(g) && !!g.transfert,
+    sansBrutes: g.formule === "mini" && !brutesLibres(g),
+    sansBrutesSeances: (g.formule === "duo" && g.formules) ? SEANCES_DUO.filter(c => g.formules[c] === "mini" && !brutesLibres(g)) : [],
+    /* Passer a la formule superieure, depuis la galerie (18/12/2026). */
+    montees: monteesPossibles(g),
+    /* Le coffret et l'album deja regles a la reservation. */
+    produitsInclus: produitsPropres(g.produitsInclus),
     photos: g.photos.filter(p => recues.has(p.id) && !(p.s && cachees.has(p.s))),
     coeurs: g.coeurs || [],
     /* Les demandes de retouche en cours, photo par photo. */
@@ -347,11 +415,14 @@ export function vuePublique(g) {
     selection: s ? {
       coeurs: s.coeurs, tirages: s.tirages || {}, notes: s.notes || {}, at: s.at,
       enAttente: !!s.enAttente, paye: !!s.paye, montant: s.montant || 0, finition: s.finition || "",
+      produits: s.produits || null,
     } : null,
     /* Galerie a deux seances : les seances en ligne (et leur lien de
        telechargement), et les choix deja faits, avec leurs retouches. */
     duo: g.formule === "duo",
-    seances: g.seances ? g.seances.filter(x => x.prete).map(x => ({ cle: x.cle, transfert: x.transfert || "", at: x.at || 0 })) : null,
+    seances: g.seances ? g.seances.filter(x => x.prete).map(x => ({ cle: x.cle,
+      transfert: (g.formules && g.formules[x.cle] === "mini" && !brutesLibres(g)) ? "" : (x.transfert || ""),
+      bloque: !!(g.formules && g.formules[x.cle] === "mini" && !brutesLibres(g) && x.transfert), at: x.at || 0 })) : null,
     passees: (g.passees || []).map(t => ({ coeurs: t.coeurs || [], at: t.at, seances: t.seances || [],
                                            retouches: t.retouches || "" })),
     statut: g.statut, expiresAt: g.expiresAt, couverture: g.couverture || "",
@@ -597,6 +668,15 @@ export function texteSelection(g, { photosSeules = false } = {}) {
       + " à la réservation" + (nomFinition(s.finition) ? " (" + nomFinition(s.finition) + ")" : "") + " :", s.tiragesTexte);
   }
   if (s.inclusSansPhoto) lignes.push("", "ATTENTION : " + s.inclusSansPhoto + " (photo pas encore choisie, à lui demander).");
+  /* Le coffret et l'album (18/12/2026) : toujours ici, avec leurs photos
+     (le paiement ne porte pas ceux deja regles a la reservation). */
+  const pr = s.produits || {};
+  if (pr.coffret) lignes.push("", "COFFRET EN BOIS (" + (pr.coffret.inclus ? "réglé à la réservation" : "commandé") + ", "
+    + pr.coffret.photos.length + " photo" + (pr.coffret.photos.length > 1 ? "s" : "") + " 13 × 18) :",
+    pr.coffret.photos.length ? pr.coffret.photos.map(id => nom[id] || id).join(", ") : "photos pas encore choisies, à lui demander");
+  if (pr.album) lignes.push("", "ALBUM PHOTO (" + (pr.album.inclus ? "réglé à la réservation" : "commandé") + ", "
+    + pr.album.photos.length + " photo" + (pr.album.photos.length > 1 ? "s" : "") + ") :",
+    pr.album.photos.length ? pr.album.photos.map(id => nom[id] || id).join(", ") : "photos pas encore choisies, à lui demander");
   /* Les autres adresses ne figurent nulle part ailleurs : le paiement ne
      garde que celle de la cliente. Elles sont donc toujours ici. */
   (s.envois || []).forEach(e => {

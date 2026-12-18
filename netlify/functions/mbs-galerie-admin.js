@@ -27,7 +27,7 @@
 import { galerieStore, creerGalerie, lireGalerie, enregistrer, supprimerGalerie, lienValide, ligneIndex,
          normaliserJeton, idPhotoValide, ajouterSeance, nouveauChoix, quotaSaisi, comprisesDe,
          ajouterPhotos, seanceDAjout, dernierNumero, nomDePhoto, PHOTOS_MAX_GALERIE,
-         POIDS_MAX_VIGNETTE, POIDS_MAX_APERCU, IMAGES_PAR_ENVOI } from "../mbs-galeries.mjs";
+         POIDS_MAX_VIGNETTE, POIDS_MAX_APERCU, IMAGES_PAR_ENVOI, produitsPropres } from "../mbs-galeries.mjs";
 import { crmStore, loadData } from "../mbs-lib.mjs";
 import { inclusPropre } from "../mbs-panier.mjs";
 import { sendMail } from "../mbs-mail.mjs";
@@ -161,7 +161,7 @@ export default async (request) => {
       email: client.email || "", formule: String(corps.formule || ""), seance: corps.seance,
       formules: corps.formules, quota: corps.quota, marque,
       transfert: corps.transfert, transferts: corps.transferts, photos: corps.photos,
-      tiragesInclus: corps.tiragesInclus
+      tiragesInclus: corps.tiragesInclus, produitsInclus: corps.produitsInclus
     });
     if (r.erreur) return json({ ok: false, error: r.erreur }, 400);
     return json({ ok: true, jeton: r.galerie.jeton, photos: r.galerie.photos,
@@ -312,8 +312,19 @@ export default async (request) => {
      Ils ne comptent que pour la prochaine validation de la cliente. */
   if (corps.action === "tirages-inclus") {
     g.tiragesInclus = inclusPropre(corps.inclus);
+    /* Le coffret et l'album deja regles (18/12/2026), dans la meme fenetre. */
+    if (corps.produits !== undefined) g.produitsInclus = produitsPropres(corps.produits);
     await enregistrer(store, g);
-    return json({ ok: true, tiragesInclus: g.tiragesInclus });
+    return json({ ok: true, tiragesInclus: g.tiragesInclus, produitsInclus: g.produitsInclus || {} });
+  }
+
+  /* ---------- les photos brutes d'un Mini-shoot, offertes ou non ----------
+     Bloquees jusqu'au passage a la formule superieure (18/12/2026) : Matt
+     peut les offrir (ou les rebloquer). */
+  if (corps.action === "brutes-offertes") {
+    g.brutesOffertes = !!corps.offertes;
+    await enregistrer(store, g);
+    return json({ ok: true, brutesOffertes: g.brutesOffertes });
   }
 
   /* ---------- le lien "tout telecharger" ----------

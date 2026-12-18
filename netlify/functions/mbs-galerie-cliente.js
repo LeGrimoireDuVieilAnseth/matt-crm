@@ -21,8 +21,9 @@
 import Stripe from "stripe";
 import { galerieStore, lireGalerie, enregistrer, vuePublique, estExpiree, normaliserJeton, completerFormats,
          idPhotoValide, coeursPropres, notesPropres, photosEnPlus, tiragesParTaille, texteSelection, autresEnvois,
-         quotaRestant, nomFormuleDe, PHOTOS_MAX_GALERIE } from "../mbs-galeries.mjs";
-import { calculerPanier, lignesAutresEnvois, grillePublique, TAILLES, PHOTOS_MAX, TIRAGES_MAX, finitionPropre, inclusPropre } from "../mbs-panier.mjs";
+         quotaRestant, nomFormuleDe, PHOTOS_MAX_GALERIE, monteesPossibles, photosPropres, produitsPropres } from "../mbs-galeries.mjs";
+import { calculerPanier, lignesAutresEnvois, grillePublique, TAILLES, PHOTOS_MAX, TIRAGES_MAX, finitionPropre, inclusPropre,
+         lignesProduits, COFFRET, ALBUM_GALERIE, PRODUITS_EN_VENTE } from "../mbs-panier.mjs";
 import { lienStore, creerLien, memoriserPanier, LIEN_MIN, LIEN_MAX, LIEN_SEUIL_3X } from "../mbs-liens.mjs";
 import { ouvrirSessionPanier } from "../mbs-paiement-panier.mjs";
 import { porteFermee, noterEchec, LIMITE_CODES } from "../mbs-garde.mjs";
@@ -116,6 +117,40 @@ export default async (request) => {
     return json({ ok: true, coeurs: g.coeurs });
   }
 
+  /* ---------- passer a la formule superieure (18/12/2026, Matt) ----------
+     Avant d'avoir valide sa selection. Elle regle la difference ; c'est le
+     webhook qui applique la formule, une fois le paiement confirme. */
+  if (corps.action === "monter") {
+    if (verrouillee) return json({ ok: false, erreur: "validee", messages: ["Votre sélection est déjà envoyée. Pour changer de formule, appelez-moi au 06 47 76 54 17."] }, 409);
+    const m = monteesPossibles(g).find(x => x.vers === String(corps.vers || "") && x.seance === String(corps.seance || ""));
+    if (!m) return json({ ok: false, erreur: "montee", messages: ["Cette formule n'est pas proposée pour votre galerie."] }, 400);
+    const secretM = marqueDe(g.marque).stripeSecret();
+    if (!secretM) return json({ ok: false, erreur: "stripe", messages: ["Le paiement en ligne n'est pas encore disponible. Appelez-moi au 06 47 76 54 17."] }, 503);
+    const lstoreM = lienStore();
+    const nomSeance = m.seance ? (m.seance === "grossesse" ? " (séance grossesse)" : " (séance naissance)") : "";
+    const libelleM = "Passage à la formule " + m.nom + nomSeance;
+    /* Un lien a une seule « marche » : la montee, a son prix. */
+    const lienM = await creerLien(lstoreM, { clientId: g.clientId, prenom: g.prenom, nom: g.nom, email: g.email,
+      montant: m.prix, libelle: libelleM, extras: {}, now: Date.now() });
+    if (!lienM) return json({ ok: false, erreur: "lien" }, 500);
+    lienM.galerie = g.jeton; lienM.marque = g.marque || "mybabyshoot";
+    lienM.montee = { seance: m.seance, vers: m.vers, de: m.de };
+    await lstoreM.setJSON("l-" + lienM.code, lienM);
+    const panierM = { lignes: [{ cle: "formule", libelle: libelleM,
+      detail: (m.quota ? m.quota + " photos retouchées comprises" : "toutes les plus belles photos retouchées") + (m.brutes ? ", et toutes les photos brutes" : ""),
+      quantite: 1, montant: m.prix }], total: m.prix, adresse: null, erreurs: [] };
+    const troisFoisM = String(corps.paiement || "") === "3x" && m.prix >= LIEN_SEUIL_3X;
+    try {
+      const site = marqueDe(g.marque).site();
+      const session = await ouvrirSessionPanier(new Stripe(secretM), { lien: lienM, panier: panierM, troisFois: troisFoisM, site,
+        retourOk: site + "/galerie.html?g=" + g.jeton + "&montee=1", retourAnnule: site + "/galerie.html?g=" + g.jeton });
+      await memoriserPanier(lstoreM, lienM, session.id, panierM);
+      return json({ ok: true, url: session.url });
+    } catch (e) {
+      return json({ ok: false, erreur: "stripe", message: String((e && e.message) || e) }, 502);
+    }
+  }
+
   if (corps.action !== "valider") return json({ ok: false, erreur: "action" }, 400);
   if (verrouillee) return json({ ok: false, erreur: "validee" }, 409);
 
@@ -141,7 +176,31 @@ export default async (request) => {
     return json({ ok: false, erreur: "trop_de_tirages", messages: tropDe.map(t =>
       "Au plus " + TIRAGES_MAX + " tirages en " + t.nom + " par commande. Pour davantage, " + (marqueDe(g.marque).tel ? "appelez Matteo au 06 47 76 54 17" : marqueDe(g.marque).contact) + ".") }, 400);
   }
-  if (!coeurs.length && !aDuPapier && g.quota) {
+  /* LE COFFRET EN BOIS ET L'ALBUM (18/12/2026). Pris maintenant (achat), ou
+     deja regles a la reservation (g.produitsInclus) : elle choisit leurs
+     photos ici. Coffret : 15 photos 13 x 18 comprises, 1,90 EUR la photo en
+     plus. Album : entre 25 et 50 photos. Envoi offert pour les deux. */
+  const inclusP = produitsPropres(g.produitsInclus);
+  /* Pas encore en vente (PRODUITS_EN_VENTE, mbs-panier) : seul un produit
+     deja regle a la reservation garde le choix de ses photos. */
+  const veut = (PRODUITS_EN_VENTE && corps.produits && typeof corps.produits === "object") ? corps.produits : {};
+  const produits = {};
+  if (veut.coffret || inclusP.coffret) {
+    const ph = photosPropres(g, corps.photosCoffret, COFFRET.photos + COFFRET.enPlusMax);
+    if (veut.coffret && !inclusP.coffret && !ph.length)
+      return json({ ok: false, erreur: "incomplet", messages: ["Choisissez les photos de votre coffret en bois."] }, 400);
+    produits.coffret = { photos: ph, inclus: !!inclusP.coffret, achat: !inclusP.coffret };
+  }
+  if (veut.album || inclusP.album) {
+    const ph = photosPropres(g, corps.photosAlbum, ALBUM_GALERIE.photosMax + 1);
+    if ((ph.length || !inclusP.album) && (ph.length < ALBUM_GALERIE.photosMin || ph.length > ALBUM_GALERIE.photosMax))
+      return json({ ok: false, erreur: "incomplet", messages: ["Choisissez entre " + ALBUM_GALERIE.photosMin + " et " + ALBUM_GALERIE.photosMax
+        + " photos pour votre album (vous en avez choisi " + ph.length + ")."] }, 400);
+    produits.album = { photos: ph, inclus: !!inclusP.album, achat: !inclusP.album };
+  }
+  const aProduit = !!(produits.coffret || produits.album);
+
+  if (!coeurs.length && !aDuPapier && !aProduit && g.quota) {
     return json({ ok: false, erreur: "vide", messages: ["Choisissez vos photos avant de valider."] }, 400);
   }
 
@@ -178,13 +237,13 @@ export default async (request) => {
   const panierSien = calculerPanier({
     formules: [],
     extras: { photos: enPlus > 0, tirages: aPayer },
-    choix: { photos: enPlus, tirages: payants, numeros, adresse: corps.adresse, finition, sansEnvoi: aInclus }
+    choix: { photos: enPlus, tirages: payants, numeros, adresse: corps.adresse, finition, sansEnvoi: aInclus || aProduit }
   });
   if (panierSien.erreurs.length) return json({ ok: false, erreur: "incomplet", messages: panierSien.erreurs }, 400);
   /* Seulement des tirages deja regles : rien a payer, mais l'adresse reste
      indispensable pour les poster. */
   let adresseSienne = panierSien.adresse;
-  if (aSonPapier && !adresseSienne) {
+  if ((aSonPapier || aProduit) && !adresseSienne) {
     const a = (corps.adresse && typeof corps.adresse === "object") ? corps.adresse : {};
     const p = (s, n) => String(s == null ? "" : s).replace(/\s+/g, " ").trim().slice(0, n);
     adresseSienne = { nom: p(a.nom, 80), ligne1: p(a.ligne1, 120), ligne2: p(a.ligne2, 120), cp: p(a.cp, 12), ville: p(a.ville, 80) };
@@ -196,11 +255,15 @@ export default async (request) => {
   }
   /* Les autres envois s'ajoutent en lignes du meme panier : un seul
      paiement, une seule facture, un seul rappel. */
-  const lignesAutres = lignesAutresEnvois(autres.envois, finition);
+  const nomP = Object.fromEntries(g.photos.map(p => [p.id, p.nom]));
+  const lignesP = lignesProduits({
+    coffret: produits.coffret ? { ...produits.coffret, photos: produits.coffret.photos.length, numeros: produits.coffret.photos.map(id => nomP[id]).join(", ") } : null,
+    album: produits.album ? { ...produits.album, photos: produits.album.photos.length, numeros: produits.album.photos.map(id => nomP[id]).join(", ") } : null });
+  const lignesAutres = [...lignesP, ...lignesAutresEnvois(autres.envois, finition)];
   /* L'adresse suit le paiement meme quand seuls des tirages deja regles
      partent : le rappel de Matt la reprend (« À POSTER À »). */
   const panier = { ...panierSien, adresse: adresseSienne || panierSien.adresse, lignes: [...panierSien.lignes, ...lignesAutres],
-                   total: panierSien.total + lignesAutres.reduce((s, l) => s + l.montant, 0) };
+                   total: Math.round((panierSien.total + lignesAutres.reduce((s, l) => s + l.montant, 0)) * 100) / 100 };
   if (panier.total > LIEN_MAX)
     return json({ ok: false, erreur: "trop_haut", messages: ["Ce total dépasse ce qui peut être réglé en ligne. " + (marqueDe(g.marque).tel ? "Appelez Matteo au 06 47 76 54 17." : "Écrivez-moi à mattlaphototiktok@gmail.com.")] }, 400);
 
@@ -229,6 +292,7 @@ export default async (request) => {
     tiragesTexte, adresse: adr, adresseTexte, finition,
     /* Les tirages deja regles a la reservation, et ceux encore sans photo. */
     dejaRegles: nbCompris, inclusSansPhoto: sansPhoto.join(", "),
+    produits: aProduit ? produits : null,
     envois: autres.envois.map(e => ({ adresse: e.adresse, adresseTexte: e.adresseTexte,
                                       tirages: e.tirages, tiragesTexte: e.tiragesTexte, nb: e.nb })),
     enPlus, comprises: g.quota ? Math.min(coeurs.length, restant) : 0, montant: panier.total, at: now,
@@ -243,8 +307,11 @@ export default async (request) => {
     return json({ ok: true, valide: true, galerie: vuePublique(g) });
   }
 
-  if (panier.total < LIEN_MIN)
-    return json({ ok: false, erreur: "trop_bas", messages: ["Le paiement en ligne commence à " + LIEN_MIN + " €."] }, 400);
+  /* Le plancher des liens (10 EUR) protege Matt d'une faute de frappe ; ici
+     le total est calcule par le serveur : une photo de coffret en plus
+     (1,90 EUR) doit pouvoir se payer. Stripe accepte des 0,50 EUR. */
+  if (panier.total < 1)
+    return json({ ok: false, erreur: "trop_bas", messages: ["Le paiement en ligne commence à 1 €. Appelez-moi au 06 47 76 54 17."] }, 400);
 
   /* Le compte Stripe de la marque (Matt la Photo a le sien), sans repli. */
   const secret = marqueDe(g.marque).stripeSecret();
@@ -255,7 +322,9 @@ export default async (request) => {
      des tirages) et reconnaitra la galerie grace au champ "galerie". */
   const lien = await creerLien(lstore, {
     clientId: g.clientId, prenom: g.prenom, nom: g.nom, email: g.email,
-    montant: 0, libelle: "Galerie", extras: { photos: enPlus > 0, tirages: aDuPapier }, now
+    /* tirages : aussi pour le coffret et l'album (un lien doit proposer
+       quelque chose, sinon il n'est pas cree). */
+    montant: 0, libelle: "Galerie", extras: { photos: enPlus > 0, tirages: aDuPapier || aProduit }, now
   });
   if (!lien) return json({ ok: false, erreur: "lien" }, 500);
   lien.galerie = g.jeton;

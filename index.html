@@ -4505,7 +4505,7 @@ function openPreparerGalerie(clientId,ajout){
       <input id="gpQuota" type="number" inputmode="numeric" min="0" max="${GAL_QUOTA_MAX}" step="1" style="max-width:130px"
         oninput="galPrep.quotaTouche=true;majQuotaNoteGal()">
       <div id="gpQuotaNote" style="font-size:12px;color:var(--ink-3);margin-top:5px;line-height:1.5"></div></div>
-    ${matt?"":champTiragesInclusGal(tiragesPayesDe(c))}
+    ${matt?"":champTiragesInclusGal(tiragesPayesDe(c))+champProduitsInclusGal(produitsPayesDe(c))}
     <div id="gpBlocs"></div>
     ${allege}
     <div id="gpProgres"></div>
@@ -4534,6 +4534,29 @@ function tiragesPayesDe(c){
   });
   return r;
 }
+/* L'album et le coffret pris en reservant (18/12/2026) : le champ
+   produitsPayes du paiement, sinon les lignes des notes. */
+function produitsPayesDe(c){
+  const r={};
+  (DB.paiements||[]).filter(p=>p.clientId===c.id&&p.brand==="mybabyshoot").forEach(p=>{
+    const pp=p.produitsPayes||{}, n=String(p.notes||"");
+    if(pp.album||/Album photo imprimé commandé/.test(n)) r.album=true;
+    if(pp.coffret||/Coffret en bois commandé/.test(n)) r.coffret=true;
+  });
+  return r;
+}
+function champProduitsInclusGal(v){
+  return `<div class="field"><label>Album et coffret déjà réglés</label>
+    <div style="display:flex;gap:14px;flex-wrap:wrap;font-size:13.5px">
+      <label style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="gpPrAlbum"${v&&v.album?" checked":""}> Album (25 à 50 photos)</label>
+      <label style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="gpPrCoffret"${v&&v.coffret?" checked":""}> Coffret en bois (15 photos)</label></div>
+    <div style="font-size:12px;color:var(--ink-3);margin-top:5px;line-height:1.5">${v&&(v.album||v.coffret)?"D'après sa réservation.":"Rien d'après ses paiements."} Elle choisira leurs photos dans sa galerie, sans repayer.</div></div>`;
+}
+function lireProduitsInclusGal(){
+  const r={}, a=document.getElementById("gpPrAlbum"), c=document.getElementById("gpPrCoffret");
+  if(a&&a.checked) r.album=true; if(c&&c.checked) r.coffret=true;
+  return r;
+}
 function champTiragesInclusGal(v){
   const rien=!Object.values(v||{}).some(Boolean);
   return `<div class="field"><label>Tirages déjà réglés à la réservation</label>
@@ -4556,15 +4579,41 @@ function modifierTiragesInclusGal(){
   openModal(`<h2>Tirages déjà réglés</h2>
     <div style="font-size:13.5px;color:var(--ink-2);line-height:1.55;margin-bottom:12px">Ceux qu'elle a payés en réservant : dans sa galerie, elle n'aura qu'à choisir leurs photos.${g.selection&&!g.selection.enAttente?" Sa sélection est déjà validée : cela ne comptera que pour la prochaine.":""}</div>
     ${champTiragesInclusGal(g.tiragesInclus||{})}
+    ${champProduitsInclusGal(g.produitsInclus||{})}
     <button class="btn wide" onclick="enregistrerTiragesInclusGal()">Enregistrer</button>
     <button class="btn ghost wide" style="margin-top:8px" onclick="openGalerie('${esc(g.jeton)}')">Retour</button>`);
+}
+/* Les photos brutes d'un Mini-shoot (18/12/2026) : bloquees jusqu'au
+   passage de la cliente a la formule superieure, sauf si Matt les offre.
+   Et les passages deja faits depuis la galerie. */
+const GAL_DEBUT_VERROU_BRUTES=1797604350551;
+function brutesLibresGal(g){ return g.brutesOffertes!=null?!!g.brutesOffertes:(g.createdAt||0)<GAL_DEBUT_VERROU_BRUTES; }
+function blocBrutesGal(g){
+  const mini=g.formule==="mini"||(g.formule==="duo"&&g.formules&&Object.values(g.formules).includes("mini"));
+  const nomF={mini:"Mini-shoot",essentielle:"Essentielle",confort:"Confort",prestige:"Prestige"};
+  const m=(g.montees||[]).map(x=>"passée de "+(nomF[x.de]||x.de)+" à "+(nomF[x.vers]||x.vers)+(x.seance?" ("+x.seance+")":"")+" le "+new Date(x.at).toLocaleDateString("fr-FR",{day:"numeric",month:"short"})+(x.montant?", "+x.montant+" €":"")).join(" ; ");
+  let h="";
+  if(m) h+=`<div style="font-size:13.5px;line-height:1.55;margin-bottom:4px"><b>Formule</b> : ${esc(m)}</div>`;
+  if(mini) h+=`<div style="font-size:13.5px;line-height:1.55;margin-bottom:4px">${brutesLibresGal(g)
+      ?"<b>Photos brutes</b> : visibles (offertes) · <a onclick=\"basculerBrutesGal(false)\" style=\"cursor:pointer;text-decoration:underline\">Les rebloquer</a>"
+      :"<b>Photos brutes</b> : bloquées, elle les débloque en passant à la Confort · <a onclick=\"basculerBrutesGal(true)\" style=\"cursor:pointer;text-decoration:underline\">Les lui offrir</a>"}</div>`;
+  return h;
+}
+async function basculerBrutesGal(offertes){
+  const {g}=galOuverte;
+  if(offertes && !confirm("Lui offrir ses photos brutes ? Le bouton « Télécharger toutes les photos » s'affichera dans sa galerie, sans qu'elle paie le passage à la Confort.")) return;
+  try{
+    const {j}=await appelGal({action:"brutes-offertes",g:g.jeton,offertes});
+    if(!j.ok){ alert("Refusé."); return; }
+    g.brutesOffertes=j.brutesOffertes; toast(offertes?"Photos brutes offertes":"Photos brutes rebloquées"); dessinerGalerie();
+  }catch(e){ if(e.message!=="cle") alert("Erreur : "+e.message); }
 }
 async function enregistrerTiragesInclusGal(){
   const {g}=galOuverte, v=lireTiragesInclusGal();
   try{
-    const {j}=await appelGal({action:"tirages-inclus",g:g.jeton,inclus:v});
+    const {j}=await appelGal({action:"tirages-inclus",g:g.jeton,inclus:v,produits:lireProduitsInclusGal()});
     if(!j.ok){ alert("Refusé."); return; }
-    g.tiragesInclus=j.tiragesInclus||v;
+    g.tiragesInclus=j.tiragesInclus||v; g.produitsInclus=j.produitsInclus||{};
     toast("Tirages déjà réglés enregistrés"); openGalerie(g.jeton);
   }catch(e){ if(e.message!=="cle") alert("Erreur : "+e.message); }
 }
@@ -5086,6 +5135,7 @@ async function lancerGalerie(){
       : {action:"creer",clientId:p.clientId,formule:f.f,seance:document.getElementById("gpSeance").value,quota,
          transfert:lienDe("seule"),photos:lots[0].fichiers.map(fi=>({nom:fi.name}))};
     corps.tiragesInclus=lireTiragesInclusGal();
+    corps.produitsInclus=lireProduitsInclusGal();
   }
   /* Les fichiers, dans l'ordre des photos que le serveur renverra, et la
      seance de chacun (pour ranger sa copie allegee). */
@@ -5500,6 +5550,14 @@ function htmlChoixGal(g,t,tour){
     if(t.tiragesTexte) h+=colis(autres.length?"Pour elle":"Ses tirages",t.tiragesTexte,t.adresseTexte);
     autres.forEach(e=>{ h+=colis("Pour "+((e.adresse&&e.adresse.nom)||"une autre personne"),e.tiragesTexte,e.adresseTexte); });
   }
+  /* Le coffret en bois et l'album (18/12/2026) : leurs photos. */
+  const pr=t.produits||{}, nomPh=Object.fromEntries((g.photos||[]).map(p=>[p.id,p.nom]));
+  [["coffret","Coffret en bois · photos 13 × 18"],["album","Album photo"]].forEach(([k,titre])=>{
+    const x=pr[k]; if(!x) return;
+    h+=`<div class="card" style="margin-top:8px;padding:13px 15px;font-size:13.5px;line-height:1.6">
+      <b style="font-size:14px">${titre}</b> <span class="badge ${x.inclus?"ok":"info"}">${x.inclus?"réglé à la réservation":"commandé"}</span>
+      <div style="margin-top:4px">${x.photos.length?x.photos.length+" photo"+(x.photos.length>1?"s":"")+" : "+esc(x.photos.map(id=>nomPh[id]||id).join(", ")):"<b>Photos pas encore choisies</b> : à lui demander."}</div></div>`;
+  });
   /* Des tirages deja regles a la reservation dont elle n'a pas choisi la
      photo (18/12/2026) : a lui demander. */
   if(t.inclusSansPhoto) h+=`<div class="card" style="margin-top:8px;padding:11px 15px;font-size:13px;line-height:1.5;border-color:var(--warn,#d9a441)"><b>Photo pas encore choisie</b> : ${esc(t.inclusSansPhoto)}. À lui demander.</div>`;
@@ -5558,7 +5616,13 @@ function dessinerGalerie(){
     <div style="font-size:13.5px;line-height:1.55;margin-bottom:4px">${[nomFormuleDeGal(g)?"<b>"+esc(nomFormuleDeGal(g))+"</b>":"",
       !duo&&g.seance?esc(nomSeanceGal(g.seance)):"", esc(photosTxt)].filter(Boolean).join(" · ")}${g.statut==="preparation"?" ("+recues.size+" reçues)":""}</div>
     <div style="font-size:13.5px;line-height:1.55;margin-bottom:4px">${totalTxt} · <a onclick="modifierQuotaGal()" style="cursor:pointer;text-decoration:underline">Modifier</a></div>
-    ${(g.marque||"mybabyshoot")==="mybabyshoot"?`<div style="font-size:13.5px;line-height:1.55;margin-bottom:4px">${texteTiragesInclusGal(g.tiragesInclus)?"<b>Tirages déjà réglés</b> : "+esc(texteTiragesInclusGal(g.tiragesInclus)):"Aucun tirage déjà réglé"} · <a onclick="modifierTiragesInclusGal()" style="cursor:pointer;text-decoration:underline">${texteTiragesInclusGal(g.tiragesInclus)?"Modifier":"En ajouter"}</a></div>`:""}
+    ${(g.marque||"mybabyshoot")==="mybabyshoot"?(()=>{
+      const pr=g.produitsInclus||{}, prT=[pr.album?"album":"",pr.coffret?"coffret en bois":""].filter(Boolean).join(" et ");
+      const tir=texteTiragesInclusGal(g.tiragesInclus);
+      const deja=[tir,prT].filter(Boolean).join(", ");
+      return `<div style="font-size:13.5px;line-height:1.55;margin-bottom:4px">${deja?"<b>Déjà réglés à la réservation</b> : "+esc(deja):"Rien de déjà réglé (tirages, album, coffret)"} · <a onclick="modifierTiragesInclusGal()" style="cursor:pointer;text-decoration:underline">${deja?"Modifier":"En ajouter"}</a></div>`;
+    })():""}
+    ${blocBrutesGal(g)}
     <div style="font-size:12.5px;color:var(--ink-3);line-height:1.5">Créée le ${esc(court(g.createdAt))}${g.statut==="preparation"?"":" · "+(g.vueAt?"ouverte le "+esc(court(g.vueAt)):"pas encore ouverte")} · en ligne jusqu'au ${esc(dateGal(g.expiresAt))}</div>`;
 
   /* Des photos oubliees (01/12/2026) : Matt les ajoute a la galerie deja
@@ -10769,7 +10833,7 @@ const LIEN_MAX_CHOIX = 8;
    la promesse de deux grilles qui divergent un jour. */
 const LIEN_COMPTOIR = [
   ["photos",  "Photos retouchées en plus", "Elle choisit le nombre. 15 € l'unité, 10 € l'unité à partir de 5."],
-  ["album",   "Album photo imprimé",       "150 €. Elle peut en prendre plusieurs."],
+  ["album",   "Album photo imprimé",       "190 €. Elle peut en prendre plusieurs."],
   ["tirages", "Tirages papier",            "20×30 à 10 €, 30×45 à 15 €, 40×60 à 20 €. Elle indique les numéros des photos, et son adresse."],
 ];
 

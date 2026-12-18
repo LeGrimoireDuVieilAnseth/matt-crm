@@ -3,7 +3,7 @@
 // externe : parfait en serverless) et fournit un numero de facture continu.
 import { getStore } from "@netlify/blobs";
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
-import { TARIFS, PRIX_PHOTO_SUPP, PRIX_ALBUM, prixPaireDuo, typeLabelFr, OFFRE_MINI, NOM_GAMME } from "./mbs-lib.mjs";
+import { TARIFS, PRIX_PHOTO_SUPP, PRIX_ALBUM, PRIX_COFFRET, prixPaireDuo, typeLabelFr, OFFRE_MINI, NOM_GAMME } from "./mbs-lib.mjs";
 import { prixTirages, nomFinition } from "./mbs-panier.mjs";
 import nodemailer from "nodemailer";
 
@@ -100,6 +100,7 @@ export function lignesSeance(md = {}){
     montant: n * PRIX_PHOTO_SUPP
   });
   if (md.album === "1") L.push({ libelle: "Album photo imprimé", montant: PRIX_ALBUM });
+  if (md.coffret === "1" && PRIX_COFFRET) L.push({ libelle: "Coffret en bois, 15 photos 13 × 18", montant: PRIX_COFFRET });
 
   /* Les tirages : "20x30:2,40x60:1". Les quantites viennent de Stripe, les
      prix et les noms de la grille. */

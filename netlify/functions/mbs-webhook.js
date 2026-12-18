@@ -13,7 +13,7 @@ import { prixPhotos } from "../mbs-panier.mjs";
 import { notifyAll } from "../push-lib.mjs";
 import { sendMail } from "../mbs-mail.mjs";
 import { makeInvoicePdf, makeGiftInvoicePdf, makeFinalInvoicePdf, makeComplementInvoicePdf, nextInvoiceNumber, saveInvoice, lignesSeance } from "../mbs-invoice.mjs";
-import { galerieStore, lireGalerie, enregistrer as enregistrerGalerie, texteSelection } from "../mbs-galeries.mjs";
+import { galerieStore, lireGalerie, enregistrer as enregistrerGalerie, texteSelection, appliquerMontee, NOM_FORMULE, QUOTA } from "../mbs-galeries.mjs";
 import { lienStore, normaliserCode, majIndex, optionChoisie, titreChoisi,
          panierDeSession, estSolde, etatSolde, enEuros, lignesAjustement } from "../mbs-liens.mjs";
 import { resumePanier, TAILLES, nomFinition, inclusPropre } from "../mbs-panier.mjs";
@@ -169,8 +169,24 @@ async function traiterLien(session, md, { compte = "mybabyshoot" } = {}) {
      verifie que la selection en attente est bien celle de CE lien : si la
      cliente a change d'avis et rouvert le paiement, seul le dernier lien
      fait foi. */
+  /* PASSAGE A LA FORMULE SUPERIEURE depuis la galerie (18/12/2026) : la
+     galerie change de formule tout de suite (plus de retouches comprises,
+     photos brutes debloquees). Une seule fois par lien. */
+  let montee = null;
+  if (lien.galerie && lien.montee) {
+    try {
+      const gs = galerieStore();
+      const gm = await lireGalerie(gs, lien.galerie);
+      if (gm && !(gm.montees || []).some(x => x.lien === code)) {
+        if (appliquerMontee(gm, lien.montee, { at: now, montant, lien: code })) {
+          await enregistrerGalerie(gs, gm);
+          montee = { nom: NOM_FORMULE[lien.montee.vers] || lien.montee.vers, quota: gm.quota, brutes: lien.montee.de === "mini" };
+        }
+      }
+    } catch (e) { montee = null; }
+  }
   let gal = null;
-  if (lien.galerie) {
+  if (lien.galerie && !lien.montee) {
     try {
       const gs = galerieStore();
       gal = await lireGalerie(gs, lien.galerie);
@@ -213,7 +229,7 @@ async function traiterLien(session, md, { compte = "mybabyshoot" } = {}) {
       data.taches = data.taches || [];
       data.taches.push({
         id: uid(), done: false,
-        title: gal ? "Galerie : sélection de " + nom : libelle + " — " + nom,
+        title: gal ? "Galerie : sélection de " + nom : lien.montee ? "Galerie : " + nom + " passe à la formule " + ((montee && montee.nom) || NOM_FORMULE[lien.montee.vers] || "") : libelle + " — " + nom,
         dueDate: new Date(now).toISOString().slice(0, 10),
         priority: "Haute",
         clientId: lien.clientId || "",
@@ -229,7 +245,11 @@ async function traiterLien(session, md, { compte = "mybabyshoot" } = {}) {
              figurent pas dans le panier paye. */
           + (gal ? "\n\nSA SÉLECTION :\n" + texteSelection(gal, { photosSeules: true })
               + "\n\nLes miniatures et les numéros : CRM > Galeries." : "")
-          + "\n\nÀ faire : " + (gal
+          + (lien.montee ? "\n\nSa galerie est passée toute seule en formule " + ((montee && montee.nom) || NOM_FORMULE[lien.montee.vers] || "")
+              + (montee && montee.quota ? " : elle choisit maintenant " + montee.quota + " photos retouchées" : montee ? " : retouches sans limite" : "")
+              + (lien.montee.de === "mini" ? ", et ses photos brutes sont débloquées." : ".")
+              + (montee ? "" : " ATTENTION : la galerie n'a pas pu être mise à jour, vérifie-la dans le CRM.") : "")
+          + "\n\nÀ faire : " + (lien.montee ? "rien de plus pour l'instant : sa sélection arrivera comme d'habitude." : gal
               ? "retoucher sa sélection" + ((adresseTexte || ((gal.selection || {}).envois || []).length)
                   ? ", préparer et poster les tirages." : ".")
               : adresseTexte
@@ -257,7 +277,8 @@ async function traiterLien(session, md, { compte = "mybabyshoot" } = {}) {
        declenche aucun geste, "sa galerie est à mettre à jour" si. */
     await notifyAll("Complément réglé · " + montant + " €",
       nom + " · " + libelle.slice(0, 120)
-      + (adresseTexte ? " — tirages à poster." : " — sa galerie est à mettre à jour."), "/");
+      + (lien.montee ? " : sa galerie est passée toute seule à la nouvelle formule."
+         : adresseTexte ? " — tirages à poster." : " — sa galerie est à mettre à jour."), "/");
   } catch (e) {}
 
   if (email) {
@@ -1159,6 +1180,9 @@ export default async (request) => {
       + (md.coupon ? (md.kind === "surmesure"
           ? " Prix convenu par lien de réservation : " + md.total + " € au lieu de " + md.totalPlein + " €, acompte " + md.acompte + " €."
           : " Code promo " + prettyCode(md.coupon) + " : -" + md.remise + " € (total plein " + md.totalPlein + " €).") : "")
+      /* L'album et le coffret en bois (18/12/2026) : a preparer pour elle. */
+      + (md.album === "1" ? "\nAlbum photo imprimé commandé." : "")
+      + (md.coffret === "1" ? "\nCoffret en bois commandé (15 photos 13 × 18, à choisir dans sa galerie)." : "")
       + (tiragesLignes.length
           ? "\nTirages commandés et réglés d'avance :\n"
             + tiragesLignes.map(l => "· " + l).join("\n")
@@ -1167,6 +1191,8 @@ export default async (request) => {
     /* Les memes tirages, lisibles par le CRM (18/12/2026) : en preparant
        la galerie, il les met d'office dans « Tirages deja regles ». */
     ...(tiragesLignes.length ? { tiragesPayes: tiragesPayesDe(md.tirages) } : {}),
+    /* L'album et le coffret pris en reservant : la galerie les saura regles. */
+    ...((md.album === "1" || md.coffret === "1") ? { produitsPayes: { ...(md.album === "1" ? { album: true } : {}), ...(md.coffret === "1" ? { coffret: true } : {}) } } : {}),
     stripeSession: session.id
   });
 

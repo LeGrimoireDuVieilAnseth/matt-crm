@@ -27,7 +27,7 @@ export const PRIX_PHOTO_DEGRESSIF = 10;
 export const PHOTOS_DEGRESSIF_DES = 5;
 export const PHOTOS_MAX = 60;
 
-export const PRIX_ALBUM_PANIER = 150;
+export const PRIX_ALBUM_PANIER = 190; /* 190 EUR depuis le 18/12/2026 (Matt), 150 avant */
 export const ALBUMS_MAX = 5;
 
 /* Tirages papier. La cliente doit dire QUELLES photos elle veut tirer :
@@ -68,6 +68,38 @@ export const FINITIONS = [
   { cle: "satin", nom: "papier satiné" },
   { cle: "brillant", nom: "papier brillant" },
 ];
+/* LE COFFRET EN BOIS ET L'ALBUM, dans la galerie (18/12/2026, Matt).
+   Coffret : 150 EUR, 15 photos imprimees en 13 x 18 comprises, choisies par
+   la cliente, 1,90 EUR la photo en plus ; envoi offert. Album : 190 EUR,
+   entre 25 et 50 photos choisies par la cliente ; envoi offert. Ils se
+   prennent aussi a la reservation (PRIX_COFFRET, PRIX_ALBUM de mbs-lib) :
+   la galerie sait alors qu'ils sont deja regles (g.produitsInclus). */
+/* CACHES TANT QUE MATT N'A PAS SES EXEMPLES (18/12/2026, Matt : « il ne
+   faut pas que le coffret et l'album soient affichés, car je n'ai pas encore
+   les photos »). false : le coffret ne se vend nulle part, l'album ne se
+   vend pas dans la galerie (la case album de la reservation, elle, reste en
+   vente) ; un album ou un coffret DEJA REGLE garde sa carte dans la galerie
+   pour en choisir les photos. Pour les rallumer : true ici, et dans le site
+   (index.html, bloc « PRODUITS CACHES »). */
+export const PRODUITS_EN_VENTE = false;
+export const COFFRET = { prix: 150, photos: 15, format: "13 × 18 cm", photoEnPlus: 1.9, enPlusMax: 60 };
+export const ALBUM_GALERIE = { prix: PRIX_ALBUM_PANIER, photosMin: 25, photosMax: 50 };
+const centimes = (n) => Math.round(n * 100) / 100;
+/* Les lignes du coffret et de l'album d'une commande de galerie. achat :
+   pris maintenant (sinon deja regle a la reservation). */
+export function lignesProduits({ coffret, album }) {
+  const l = [];
+  if (coffret) {
+    if (coffret.achat) l.push({ cle: "coffret", libelle: "Coffret en bois, " + COFFRET.photos + " photos " + COFFRET.format,
+      detail: coffret.numeros ? "photos n° " + coffret.numeros : "", quantite: 1, montant: COFFRET.prix });
+    const plus = Math.max(0, Math.min(coffret.photos - COFFRET.photos, COFFRET.enPlusMax));
+    if (plus) l.push({ cle: "coffret-plus", libelle: plus + " photo" + (plus > 1 ? "s" : "") + " " + COFFRET.format + " en plus dans le coffret",
+      detail: String(COFFRET.photoEnPlus.toFixed(2)).replace(".", ",") + " € l'unité", quantite: plus, montant: centimes(plus * COFFRET.photoEnPlus) });
+  }
+  if (album && album.achat) l.push({ cle: "album", libelle: "Album photo imprimé, " + album.photos + " photos",
+    detail: album.numeros ? "photos n° " + album.numeros : "", quantite: 1, montant: ALBUM_GALERIE.prix });
+  return l;
+}
 export const finitionPropre = (f) => (FINITIONS.find(x => x.cle === String(f || "")) || {}).cle || "";
 export const nomFinition = (f) => (FINITIONS.find(x => x.cle === f) || {}).nom || "";
 const suffixeFinition = (f) => nomFinition(f) ? ", " + nomFinition(f) : "";
@@ -107,6 +139,11 @@ export function grillePublique() {
     envoi: FRAIS_ENVOI,
     envoiOffertDes: ENVOI_OFFERT_DES,
     finitions: FINITIONS.map(f => ({ ...f })),
+    /* la galerie (album et coffret) ; « album » ci-dessus reste le prix
+       seul, lu par payer.html */
+    coffret: { ...COFFRET },
+    albumGalerie: { ...ALBUM_GALERIE },
+    produitsEnVente: PRODUITS_EN_VENTE,
   };
 }
 
