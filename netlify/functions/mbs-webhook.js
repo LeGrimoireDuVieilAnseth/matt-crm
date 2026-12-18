@@ -16,7 +16,10 @@ import { makeInvoicePdf, makeGiftInvoicePdf, makeFinalInvoicePdf, makeComplement
 import { galerieStore, lireGalerie, enregistrer as enregistrerGalerie, texteSelection } from "../mbs-galeries.mjs";
 import { lienStore, normaliserCode, majIndex, optionChoisie, titreChoisi,
          panierDeSession, estSolde, etatSolde, enEuros, lignesAjustement } from "../mbs-liens.mjs";
-import { resumePanier, TAILLES } from "../mbs-panier.mjs";
+import { resumePanier, TAILLES, nomFinition, inclusPropre } from "../mbs-panier.mjs";
+/* "20x30:2,40x60:1" (metadonnee de la reservation) -> { "20x30": 2, "40x60": 1 } */
+const tiragesPayesDe = (texte) => inclusPropre(Object.fromEntries(String(texte || "").split(",")
+  .map(x => x.split(":")).filter(x => x.length === 2)));
 import { couponStore, consumeCoupon, prettyCode, prettyGift, createGiftCoupon, frDateShort } from "../mbs-coupons.mjs";
 /* Le courrier du bon cadeau vit dans son propre module : le CRM peut lui
    aussi le renvoyer apres une correction, et deux copies d'un meme modele
@@ -1053,7 +1056,8 @@ export default async (request) => {
     const [cle, n] = p.split(":");
     const t = TAILLES.find(x => x.cle === cle);
     const q = parseInt(n, 10) || 0;
-    return (t && q > 0) ? (q + " tirage" + (q > 1 ? "s" : "") + " " + t.nom) : "";
+    /* Le papier choisi (18/12/2026) suit chaque ligne : « papier satiné ». */
+    return (t && q > 0) ? (q + " tirage" + (q > 1 ? "s" : "") + " " + t.nom + (nomFinition(md.finition) ? ", " + nomFinition(md.finition) : "")) : "";
   }).filter(Boolean);
 
   // Client : regroupement par email OU telephone (comme crm-lead).
@@ -1158,8 +1162,11 @@ export default async (request) => {
       + (tiragesLignes.length
           ? "\nTirages commandés et réglés d'avance :\n"
             + tiragesLignes.map(l => "· " + l).join("\n")
-            + "\nAdresse d'envoi et numéros de photos à demander après la séance."
+            + "\nElle choisira leurs photos et donnera son adresse dans sa galerie."
           : ""),
+    /* Les memes tirages, lisibles par le CRM (18/12/2026) : en preparant
+       la galerie, il les met d'office dans « Tirages deja regles ». */
+    ...(tiragesLignes.length ? { tiragesPayes: tiragesPayesDe(md.tirages) } : {}),
     stripeSession: session.id
   });
 
@@ -1232,8 +1239,8 @@ export default async (request) => {
       priority: "Haute", clientId: client.id,
       notes: "Réglés d'avance à la réservation :\n"
         + tiragesLignes.map(l => "· " + l).join("\n")
-        + "\n\nÀ faire : lui demander les numéros des photos à tirer et son"
-        + " adresse postale (nom sur la boîte aux lettres).",
+        + "\n\nElle choisira leurs photos et donnera son adresse dans sa galerie :"
+        + " en la préparant, vérifie « Tirages déjà réglés » (rempli d'office).",
       stripeSession: session.id
     });
   }

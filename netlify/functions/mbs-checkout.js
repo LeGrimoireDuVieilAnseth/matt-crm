@@ -10,7 +10,7 @@ import {
   OFFRE_MINI, REMISE_NOEL, remiseNoelActive, supplementDimanche, uid
 } from "../mbs-lib.mjs";
 import { confirmerReservationBon } from "../mbs-resa-bon.mjs";
-import { prixTirages } from "../mbs-panier.mjs";
+import { prixTirages, finitionPropre } from "../mbs-panier.mjs";
 import {
   couponStore, checkCoupon, reasonLabel, discountFor,
   reserveCoupon, releaseCoupon
@@ -401,6 +401,9 @@ export default async (request) => {
         /* Ce qu'elle a commande en papier, sous une forme courte : les
            metadonnees Stripe sont limitees a 500 caracteres par champ. */
         tirages: tiragesTexte,
+        /* Le papier choisi (satin ou brillant, 18/12/2026), seulement s'il
+           y a des tirages. */
+        finition: tiragesTexte ? finitionPropre(body.finition) : "",
         /* La formule et les options, pour que la facture puisse detailler.
            Des identifiants et des quantites, jamais des montants : les
            prix se retrouvent cote serveur, dans la grille. */

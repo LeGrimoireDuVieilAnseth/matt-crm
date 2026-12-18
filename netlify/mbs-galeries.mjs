@@ -29,6 +29,7 @@
 import { getStore } from "@netlify/blobs";
 import { makeCode } from "./mbs-coupons.mjs";
 import { MARQUES_GALERIE } from "./marques.mjs";
+import { nomFinition, inclusPropre } from "./mbs-panier.mjs";
 
 /* "mbs-galeries-clientes", et non "mbs-galeries" : le store "mbs-galerie"
    existe deja, il garde l'ordre des photos de la galerie PUBLIQUE du site.
@@ -154,7 +155,7 @@ export function estExpiree(g, now = Date.now()) {
    suffire a la creation : l'autre s'ajoute plus tard (ajouterSeance).
    quota : le total de retouches comprises, s'il differe des formules. */
 export async function creerGalerie(store, { clientId, prenom, nom, email, formule, formules, quota, seance,
-                                             transfert, transferts, photos, marque, now = Date.now() }) {
+                                             transfert, transferts, photos, marque, tiragesInclus, now = Date.now() }) {
   const duo = formule === "duo", libre = formule === FORMULE_LIBRE;
   let fs = null;
   if (duo) {
@@ -197,6 +198,9 @@ export async function creerGalerie(store, { clientId, prenom, nom, email, formul
     statut: "preparation",
     coeurs: [], notes: {}, selection: null,
     createdAt: now, expiresAt: finDeVie(now), vueAt: 0, envoyeeAt: 0,
+    /* Les tirages deja regles a la reservation (18/12/2026) : elle n'aura
+       qu'a choisir leurs photos dans la galerie. */
+    tiragesInclus: inclusPropre(tiragesInclus),
   };
   if (duo) {
     g.formules = fs;
@@ -338,9 +342,11 @@ export function vuePublique(g) {
     coeurs: g.coeurs || [],
     /* Les demandes de retouche en cours, photo par photo. */
     notes: g.notes || {},
+    /* Les tirages deja regles a la reservation (18/12/2026). */
+    tiragesInclus: inclusPropre(g.tiragesInclus),
     selection: s ? {
       coeurs: s.coeurs, tirages: s.tirages || {}, notes: s.notes || {}, at: s.at,
-      enAttente: !!s.enAttente, paye: !!s.paye, montant: s.montant || 0,
+      enAttente: !!s.enAttente, paye: !!s.paye, montant: s.montant || 0, finition: s.finition || "",
     } : null,
     /* Galerie a deux seances : les seances en ligne (et leur lien de
        telechargement), et les choix deja faits, avec leurs retouches. */
@@ -581,9 +587,16 @@ export function texteSelection(g, { photosSeules = false } = {}) {
   const avecNote = s.coeurs.filter(id => s.notes && s.notes[id]);
   if (avecNote.length) lignes.push("", "Ses demandes de retouche :", ...avecNote.map(id => (nom[id] || id) + " : " + s.notes[id]));
   if (!photosSeules) {
-    if (s.tiragesTexte) lignes.push("", "Tirages :", s.tiragesTexte);
+    if (s.tiragesTexte) lignes.push("", "Tirages" + (nomFinition(s.finition) ? " (" + nomFinition(s.finition) + ")" : "") + " :", s.tiragesTexte);
     if (s.adresseTexte) lignes.push("", "À poster à :", s.adresseTexte);
+  } else if (s.dejaRegles && s.tiragesTexte) {
+    /* Une commande payee qui comprend aussi des tirages regles a la
+       reservation : le paiement ne liste que ceux en plus. Ici, TOUS les
+       tirages a imprimer, avec leurs photos. */
+    lignes.push("", "Tous ses tirages, dont " + s.dejaRegles + " déjà réglé" + (s.dejaRegles > 1 ? "s" : "")
+      + " à la réservation" + (nomFinition(s.finition) ? " (" + nomFinition(s.finition) + ")" : "") + " :", s.tiragesTexte);
   }
+  if (s.inclusSansPhoto) lignes.push("", "ATTENTION : " + s.inclusSansPhoto + " (photo pas encore choisie, à lui demander).");
   /* Les autres adresses ne figurent nulle part ailleurs : le paiement ne
      garde que celle de la cliente. Elles sont donc toujours ici. */
   (s.envois || []).forEach(e => {

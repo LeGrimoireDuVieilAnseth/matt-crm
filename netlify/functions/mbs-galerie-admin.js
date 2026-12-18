@@ -29,6 +29,7 @@ import { galerieStore, creerGalerie, lireGalerie, enregistrer, supprimerGalerie,
          ajouterPhotos, seanceDAjout, dernierNumero, nomDePhoto, PHOTOS_MAX_GALERIE,
          POIDS_MAX_VIGNETTE, POIDS_MAX_APERCU, IMAGES_PAR_ENVOI } from "../mbs-galeries.mjs";
 import { crmStore, loadData } from "../mbs-lib.mjs";
+import { inclusPropre } from "../mbs-panier.mjs";
 import { sendMail } from "../mbs-mail.mjs";
 import { cleCRM, statutRefus, MESSAGE_TROP_CRM } from "../mbs-garde.mjs";
 import { marqueDe, MARQUES_GALERIE } from "../marques.mjs";
@@ -159,7 +160,8 @@ export default async (request) => {
       clientId: client.id, prenom: mots[0] || "", nom: mots.slice(1).join(" "),
       email: client.email || "", formule: String(corps.formule || ""), seance: corps.seance,
       formules: corps.formules, quota: corps.quota, marque,
-      transfert: corps.transfert, transferts: corps.transferts, photos: corps.photos
+      transfert: corps.transfert, transferts: corps.transferts, photos: corps.photos,
+      tiragesInclus: corps.tiragesInclus
     });
     if (r.erreur) return json({ ok: false, error: r.erreur }, 400);
     return json({ ok: true, jeton: r.galerie.jeton, photos: r.galerie.photos,
@@ -303,6 +305,15 @@ export default async (request) => {
     g.quota = q;
     await enregistrer(store, g);
     return json({ ok: true, quota: q });
+  }
+
+  /* ---------- les tirages deja regles a la reservation (18/12/2026) ----------
+     Matt les corrige a la main : une reservation d'avant, un tirage offert.
+     Ils ne comptent que pour la prochaine validation de la cliente. */
+  if (corps.action === "tirages-inclus") {
+    g.tiragesInclus = inclusPropre(corps.inclus);
+    await enregistrer(store, g);
+    return json({ ok: true, tiragesInclus: g.tiragesInclus });
   }
 
   /* ---------- le lien "tout telecharger" ----------

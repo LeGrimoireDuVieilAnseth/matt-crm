@@ -4505,11 +4505,68 @@ function openPreparerGalerie(clientId,ajout){
       <input id="gpQuota" type="number" inputmode="numeric" min="0" max="${GAL_QUOTA_MAX}" step="1" style="max-width:130px"
         oninput="galPrep.quotaTouche=true;majQuotaNoteGal()">
       <div id="gpQuotaNote" style="font-size:12px;color:var(--ink-3);margin-top:5px;line-height:1.5"></div></div>
+    ${matt?"":champTiragesInclusGal(tiragesPayesDe(c))}
     <div id="gpBlocs"></div>
     ${allege}
     <div id="gpProgres"></div>
     <button class="btn wide" id="gpGo" onclick="lancerGalerie()">Créer la galerie</button>`);
   majFormulesGal();
+}
+/* ---------- les tirages deja regles a la reservation (18/12/2026) ----------
+   La cliente qui a pris des tirages en reservant n'a plus qu'a choisir leurs
+   photos dans sa galerie. Le CRM les retrouve dans ses paiements : le champ
+   tiragesPayes (reservations depuis le 18/12/2026), sinon les lignes
+   « Tirages commandés et réglés d'avance » des notes. Matt peut corriger. */
+const GAL_TAILLES_TIR=[["20x30","20 × 30"],["30x45","30 × 45"],["40x60","40 × 60"]];
+function tiragesPayesDe(c){
+  const r={};
+  (DB.paiements||[]).filter(p=>p.clientId===c.id&&p.brand==="mybabyshoot").forEach(p=>{
+    if(p.tiragesPayes&&typeof p.tiragesPayes==="object"){
+      Object.entries(p.tiragesPayes).forEach(([k,n])=>{ r[k]=(r[k]||0)+(parseInt(n,10)||0); });
+      return;
+    }
+    const notes=String(p.notes||""), i=notes.indexOf("Tirages commandés et réglés d'avance");
+    if(i<0) return;
+    notes.slice(i).split("\n").slice(1).forEach(l=>{
+      const m=l.match(/^·\s*(\d+)\s+tirages?\s+(\d+)\s*×\s*(\d+)\s*cm/);
+      if(m){ const k=m[2]+"x"+m[3]; if(GAL_TAILLES_TIR.some(t=>t[0]===k)) r[k]=(r[k]||0)+Number(m[1]); }
+    });
+  });
+  return r;
+}
+function champTiragesInclusGal(v){
+  const rien=!Object.values(v||{}).some(Boolean);
+  return `<div class="field"><label>Tirages déjà réglés à la réservation</label>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">${GAL_TAILLES_TIR.map(([k,nom])=>`<label style="display:flex;align-items:center;gap:6px;font-size:13px;color:var(--ink-2)">
+      <input id="gpTir${k}" type="number" inputmode="numeric" min="0" max="30" step="1" value="${(v&&v[k])||0}" style="width:64px">${nom}</label>`).join("")}</div>
+    <div style="font-size:12px;color:var(--ink-3);margin-top:5px;line-height:1.5">${rien?"Aucun d'après ses paiements.":"D'après sa réservation."} Elle n'aura qu'à choisir leurs photos dans sa galerie, sans repayer ni l'envoi.</div></div>`;
+}
+function lireTiragesInclusGal(){
+  const r={};
+  GAL_TAILLES_TIR.forEach(([k])=>{ const e=document.getElementById("gpTir"+k); const n=e?Math.max(0,Math.min(30,parseInt(e.value,10)||0)):0; if(n) r[k]=n; });
+  return r;
+}
+function texteTiragesInclusGal(v){
+  return GAL_TAILLES_TIR.filter(([k])=>v&&v[k]).map(([k,nom])=>v[k]+" × "+nom+" cm").join(", ");
+}
+/* Dans le detail d'une galerie : les corriger (une reservation d'avant, un
+   tirage offert). Ils comptent pour sa prochaine validation. */
+function modifierTiragesInclusGal(){
+  const {g}=galOuverte;
+  openModal(`<h2>Tirages déjà réglés</h2>
+    <div style="font-size:13.5px;color:var(--ink-2);line-height:1.55;margin-bottom:12px">Ceux qu'elle a payés en réservant : dans sa galerie, elle n'aura qu'à choisir leurs photos.${g.selection&&!g.selection.enAttente?" Sa sélection est déjà validée : cela ne comptera que pour la prochaine.":""}</div>
+    ${champTiragesInclusGal(g.tiragesInclus||{})}
+    <button class="btn wide" onclick="enregistrerTiragesInclusGal()">Enregistrer</button>
+    <button class="btn ghost wide" style="margin-top:8px" onclick="openGalerie('${esc(g.jeton)}')">Retour</button>`);
+}
+async function enregistrerTiragesInclusGal(){
+  const {g}=galOuverte, v=lireTiragesInclusGal();
+  try{
+    const {j}=await appelGal({action:"tirages-inclus",g:g.jeton,inclus:v});
+    if(!j.ok){ alert("Refusé."); return; }
+    g.tiragesInclus=j.tiragesInclus||v;
+    toast("Tirages déjà réglés enregistrés"); openGalerie(g.jeton);
+  }catch(e){ if(e.message!=="cle") alert("Erreur : "+e.message); }
 }
 
 /* La formule (ou les deux formules, pour une galerie a deux seances), et
@@ -5028,6 +5085,7 @@ async function lancerGalerie(){
          photos:lots.flatMap(x=>x.fichiers.map(fi=>({nom:fi.name,seance:x.cle})))}
       : {action:"creer",clientId:p.clientId,formule:f.f,seance:document.getElementById("gpSeance").value,quota,
          transfert:lienDe("seule"),photos:lots[0].fichiers.map(fi=>({nom:fi.name}))};
+    corps.tiragesInclus=lireTiragesInclusGal();
   }
   /* Les fichiers, dans l'ordre des photos que le serveur renverra, et la
      seance de chacun (pour ranger sa copie allegee). */
@@ -5430,8 +5488,11 @@ function htmlChoixGal(g,t,tour){
      envoyer a d'autres personnes. Chaque colis a son adresse. */
   const autres=t.envois||[];
   if(t.tiragesTexte || autres.length){
+    /* Le papier choisi par la cliente (18/12/2026), le meme pour tous les
+       colis de la commande. Les commandes d'avant n'en ont pas. */
+    const papier={satin:"Papier satiné",brillant:"Papier brillant"}[t.finition]||"";
     const colis=(titre,tir,adr)=>`<div class="card" style="margin-top:8px;padding:13px 15px;font-size:13.5px;line-height:1.6">
-        <b style="font-size:14px">${esc(titre)}</b>
+        <b style="font-size:14px">${esc(titre)}</b>${papier?` <span class="badge info">${papier}</span>`:""}
         <div style="white-space:pre-line;margin-top:4px">${esc(tir)}</div>
         ${adr?`<div style="margin-top:9px;padding-top:9px;border-top:1px solid var(--line);white-space:pre-line"><b>À poster à</b>\n${esc(adr)}</div>`:""}
       </div>`;
@@ -5439,6 +5500,9 @@ function htmlChoixGal(g,t,tour){
     if(t.tiragesTexte) h+=colis(autres.length?"Pour elle":"Ses tirages",t.tiragesTexte,t.adresseTexte);
     autres.forEach(e=>{ h+=colis("Pour "+((e.adresse&&e.adresse.nom)||"une autre personne"),e.tiragesTexte,e.adresseTexte); });
   }
+  /* Des tirages deja regles a la reservation dont elle n'a pas choisi la
+     photo (18/12/2026) : a lui demander. */
+  if(t.inclusSansPhoto) h+=`<div class="card" style="margin-top:8px;padding:11px 15px;font-size:13px;line-height:1.5;border-color:var(--warn,#d9a441)"><b>Photo pas encore choisie</b> : ${esc(t.inclusSansPhoto)}. À lui demander.</div>`;
   return h;
 }
 /* Pour l'etiquette ou une question sur la livraison : ses coordonnees,
@@ -5494,6 +5558,7 @@ function dessinerGalerie(){
     <div style="font-size:13.5px;line-height:1.55;margin-bottom:4px">${[nomFormuleDeGal(g)?"<b>"+esc(nomFormuleDeGal(g))+"</b>":"",
       !duo&&g.seance?esc(nomSeanceGal(g.seance)):"", esc(photosTxt)].filter(Boolean).join(" · ")}${g.statut==="preparation"?" ("+recues.size+" reçues)":""}</div>
     <div style="font-size:13.5px;line-height:1.55;margin-bottom:4px">${totalTxt} · <a onclick="modifierQuotaGal()" style="cursor:pointer;text-decoration:underline">Modifier</a></div>
+    ${(g.marque||"mybabyshoot")==="mybabyshoot"?`<div style="font-size:13.5px;line-height:1.55;margin-bottom:4px">${texteTiragesInclusGal(g.tiragesInclus)?"<b>Tirages déjà réglés</b> : "+esc(texteTiragesInclusGal(g.tiragesInclus)):"Aucun tirage déjà réglé"} · <a onclick="modifierTiragesInclusGal()" style="cursor:pointer;text-decoration:underline">${texteTiragesInclusGal(g.tiragesInclus)?"Modifier":"En ajouter"}</a></div>`:""}
     <div style="font-size:12.5px;color:var(--ink-3);line-height:1.5">Créée le ${esc(court(g.createdAt))}${g.statut==="preparation"?"":" · "+(g.vueAt?"ouverte le "+esc(court(g.vueAt)):"pas encore ouverte")} · en ligne jusqu'au ${esc(dateGal(g.expiresAt))}</div>`;
 
   /* Des photos oubliees (01/12/2026) : Matt les ajoute a la galerie deja

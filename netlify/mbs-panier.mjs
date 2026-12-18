@@ -32,17 +32,45 @@ export const ALBUMS_MAX = 5;
 
 /* Tirages papier. La cliente doit dire QUELLES photos elle veut tirer :
    sans les numeros, Matt ne peut rien imprimer. */
+/* Prix du 18/12/2026 (Matt) : 15, 20 et 25 euros (avant : 10, 15, 20).
+   LA MEME GRILLE dans js/app.js du site (TIRAGES) : la reservation est
+   refusee si les deux divergent. La galerie et payer.html lisent celle-ci. */
 export const TAILLES = [
-  { cle: "20x30", nom: "20 × 30 cm", prix: 10 },
-  { cle: "30x45", nom: "30 × 45 cm", prix: 15 },
-  { cle: "40x60", nom: "40 × 60 cm", prix: 20 },
+  { cle: "20x30", nom: "20 × 30 cm", prix: 15 },
+  { cle: "30x45", nom: "30 × 45 cm", prix: 20 },
+  { cle: "40x60", nom: "40 × 60 cm", prix: 25 },
 ];
 export const TIRAGES_MAX = 30;
+
+/* Les tirages DEJA REGLES a la reservation (18/12/2026) : { "20x30": 2 }.
+   La galerie les deduit de sa commande (elle n'y choisit que la photo), et
+   l'envoi, deja paye avec eux, n'est pas facture une seconde fois. */
+export function inclusPropre(o) {
+  const r = {};
+  if (o && typeof o === "object") TAILLES.forEach(t => {
+    const n = Math.min(Math.max(parseInt(o[t.cle], 10) || 0, 0), TIRAGES_MAX);
+    if (n) r[t.cle] = n;
+  });
+  return r;
+}
 
 /* Envoi postal : 5 euros, offert des 50 euros de tirages. Ne s'applique
    qu'aux tirages : le reste est numerique et ne s'envoie pas. */
 export const FRAIS_ENVOI = 5;
 export const ENVOI_OFFERT_DES = 50;
+
+/* Le papier des tirages (18/12/2026, Matt) : satine ou brillant, au meme
+   prix. Un seul choix pour toute la commande. Il ne change aucun montant :
+   il s'ajoute au libelle des lignes de tirage, et suit donc la facture, le
+   rappel et les notes du paiement. Une ancienne page qui ne l'envoie pas
+   laisse le libelle comme avant. */
+export const FINITIONS = [
+  { cle: "satin", nom: "papier satiné" },
+  { cle: "brillant", nom: "papier brillant" },
+];
+export const finitionPropre = (f) => (FINITIONS.find(x => x.cle === String(f || "")) || {}).cle || "";
+export const nomFinition = (f) => (FINITIONS.find(x => x.cle === f) || {}).nom || "";
+const suffixeFinition = (f) => nomFinition(f) ? ", " + nomFinition(f) : "";
 
 const entier = (v, max) => Math.min(Math.max(parseInt(v, 10) || 0, 0), max);
 const tailleParCle = (c) => TAILLES.find(t => t.cle === c) || null;
@@ -78,6 +106,7 @@ export function grillePublique() {
     tiragesMax: TIRAGES_MAX,
     envoi: FRAIS_ENVOI,
     envoiOffertDes: ENVOI_OFFERT_DES,
+    finitions: FINITIONS.map(f => ({ ...f })),
   };
 }
 
@@ -143,16 +172,18 @@ export function calculerPanier({ formules = [], extras = {}, choix = {} }) {
       totalTirages += montant; nbTirages += n;
       lignes.push({
         cle: "tirage:" + t.cle,
-        libelle: n + " tirage" + (n > 1 ? "s" : "") + " " + t.nom,
+        libelle: n + " tirage" + (n > 1 ? "s" : "") + " " + t.nom + suffixeFinition(finitionPropre(choix.finition)),
         detail: numeros ? "photo" + (n > 1 ? "s" : "") + " n° " + numeros : "",
         quantite: n, montant,
       });
     });
   }
 
-  /* 5. l'envoi, uniquement s'il y a du papier a poster */
+  /* 5. l'envoi, uniquement s'il y a du papier a poster. sansEnvoi : des
+     tirages deja regles a la reservation partent dans le meme colis, et
+     leur envoi a deja ete paye. */
   const envoiOffert = totalTirages >= ENVOI_OFFERT_DES;
-  if (nbTirages > 0 && !envoiOffert) {
+  if (nbTirages > 0 && !envoiOffert && !choix.sansEnvoi) {
     lignes.push({
       cle: "envoi", libelle: "Envoi postal", detail: "offert à partir de " + ENVOI_OFFERT_DES + " € de tirages",
       quantite: 1, montant: FRAIS_ENVOI,
@@ -207,8 +238,9 @@ export function prixTirages(tirages) {
    de Matt, 20/10/2026.
    `envois` vient de autresEnvois (mbs-galeries.mjs), deja nettoye : des
    quantites par taille et les numeros des photos, jamais un prix. */
-export function lignesAutresEnvois(envois) {
+export function lignesAutresEnvois(envois, finition) {
   const lignes = [];
+  const fin = suffixeFinition(finitionPropre(finition));
   (Array.isArray(envois) ? envois : []).forEach((e, i) => {
     const qui = propre(e && e.adresse && e.adresse.nom, 60) || "l'adresse n° " + (i + 1);
     let nb = 0;
@@ -219,7 +251,7 @@ export function lignesAutresEnvois(envois) {
       const numeros = propre(e.numeros && e.numeros[t.cle], 200);
       lignes.push({
         cle: "tirage:" + t.cle + ":" + (i + 1),
-        libelle: n + " tirage" + (n > 1 ? "s" : "") + " " + t.nom + " pour " + qui,
+        libelle: n + " tirage" + (n > 1 ? "s" : "") + " " + t.nom + fin + " pour " + qui,
         detail: numeros ? "photo" + (n > 1 ? "s" : "") + " n° " + numeros : "",
         quantite: n, montant: n * t.prix,
       });

@@ -4,7 +4,7 @@
 import { getStore } from "@netlify/blobs";
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import { TARIFS, PRIX_PHOTO_SUPP, PRIX_ALBUM, prixPaireDuo, typeLabelFr, OFFRE_MINI, NOM_GAMME } from "./mbs-lib.mjs";
-import { prixTirages } from "./mbs-panier.mjs";
+import { prixTirages, nomFinition } from "./mbs-panier.mjs";
 import nodemailer from "nodemailer";
 
 // Emetteur (auto-entrepreneur, sans TVA)
@@ -110,8 +110,10 @@ export function lignesSeance(md = {}){
     if (cle && v > 0) q[cle] = v;
   });
   const tir = prixTirages(q);
+  /* Le papier choisi (satine ou brillant, 18/12/2026), s'il est connu. */
+  const papier = nomFinition(md.finition) ? ", " + nomFinition(md.finition) : "";
   tir.lignes.forEach(l => L.push({
-    libelle: l.quantite + " tirage" + (l.quantite > 1 ? "s" : "") + " " + l.nom, montant: l.montant
+    libelle: l.quantite + " tirage" + (l.quantite > 1 ? "s" : "") + " " + l.nom + papier, montant: l.montant
   }));
   if (tir.envoi > 0) L.push({ libelle: "Envoi postal des tirages", montant: tir.envoi });
 

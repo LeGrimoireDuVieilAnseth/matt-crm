@@ -22,7 +22,7 @@ import Stripe from "stripe";
 import { galerieStore, lireGalerie, enregistrer, vuePublique, estExpiree, normaliserJeton, completerFormats,
          idPhotoValide, coeursPropres, notesPropres, photosEnPlus, tiragesParTaille, texteSelection, autresEnvois,
          quotaRestant, nomFormuleDe, PHOTOS_MAX_GALERIE } from "../mbs-galeries.mjs";
-import { calculerPanier, lignesAutresEnvois, grillePublique, TAILLES, PHOTOS_MAX, TIRAGES_MAX } from "../mbs-panier.mjs";
+import { calculerPanier, lignesAutresEnvois, grillePublique, TAILLES, PHOTOS_MAX, TIRAGES_MAX, finitionPropre, inclusPropre } from "../mbs-panier.mjs";
 import { lienStore, creerLien, memoriserPanier, LIEN_MIN, LIEN_MAX, LIEN_SEUIL_3X } from "../mbs-liens.mjs";
 import { ouvrirSessionPanier } from "../mbs-paiement-panier.mjs";
 import { porteFermee, noterEchec, LIMITE_CODES } from "../mbs-garde.mjs";
@@ -145,28 +145,71 @@ export default async (request) => {
     return json({ ok: false, erreur: "vide", messages: ["Choisissez vos photos avant de valider."] }, 400);
   }
 
+  /* Le papier des tirages (18/12/2026) : satine ou brillant, pour toute la
+     commande. Une page d'avant ne l'envoie pas : la commande passe quand
+     meme, sans papier precise (Matt le demandera). */
+  const finition = aDuPapier ? finitionPropre(corps.finition) : "";
+
+  /* Les tirages DEJA REGLES a la reservation (18/12/2026) : ils sont
+     deduits, taille par taille, de ce qu'elle commande ; seul le reste se
+     paie. Leur envoi aussi a deja ete paye : pas de second port. */
+  const inclus = inclusPropre(g.tiragesInclus);
+  const aInclus = Object.keys(inclus).length > 0;
+  const payants = {}, compris = {};
+  let nbCompris = 0;
+  Object.entries(tir.totaux).forEach(([cle, n]) => {
+    const c = Math.min(n, inclus[cle] || 0);
+    compris[cle] = c; nbCompris += c;
+    if (n - c > 0) payants[cle] = n - c;
+  });
+  const aPayer = Object.keys(payants).length > 0;
+  /* Les numeros, pour Matt et la facture : toutes les photos de la taille,
+     avec la part deja reglee. */
+  const numeros = {};
+  Object.entries(tir.numeros).forEach(([cle, t]) => {
+    numeros[cle] = t + (compris[cle] ? " (dont " + compris[cle] + " déjà réglé" + (compris[cle] > 1 ? "s" : "") + ")" : "");
+  });
+  /* Ce qui reste regle mais sans photo : Matt devra le lui demander. */
+  const sansPhoto = TAILLES.filter(t => (inclus[t.cle] || 0) > (compris[t.cle] || 0))
+    .map(t => { const n = inclus[t.cle] - (compris[t.cle] || 0); return n + " tirage" + (n > 1 ? "s" : "") + " " + t.nom + " déjà réglé" + (n > 1 ? "s" : ""); });
+
   /* Le panier du comptoir, recalcule ici. Les photos comprises dans la
      formule n'y entrent pas : elles sont deja payees. */
   const panierSien = calculerPanier({
     formules: [],
-    extras: { photos: enPlus > 0, tirages: aSonPapier },
-    choix: { photos: enPlus, tirages: tir.totaux, numeros: tir.numeros, adresse: corps.adresse }
+    extras: { photos: enPlus > 0, tirages: aPayer },
+    choix: { photos: enPlus, tirages: payants, numeros, adresse: corps.adresse, finition, sansEnvoi: aInclus }
   });
   if (panierSien.erreurs.length) return json({ ok: false, erreur: "incomplet", messages: panierSien.erreurs }, 400);
+  /* Seulement des tirages deja regles : rien a payer, mais l'adresse reste
+     indispensable pour les poster. */
+  let adresseSienne = panierSien.adresse;
+  if (aSonPapier && !adresseSienne) {
+    const a = (corps.adresse && typeof corps.adresse === "object") ? corps.adresse : {};
+    const p = (s, n) => String(s == null ? "" : s).replace(/\s+/g, " ").trim().slice(0, n);
+    adresseSienne = { nom: p(a.nom, 80), ligne1: p(a.ligne1, 120), ligne2: p(a.ligne2, 120), cp: p(a.cp, 12), ville: p(a.ville, 80) };
+    const manque = [];
+    if (!adresseSienne.nom) manque.push("Indiquez le nom inscrit sur la boîte aux lettres.");
+    if (!adresseSienne.ligne1) manque.push("Indiquez l'adresse postale.");
+    if (!adresseSienne.cp || !adresseSienne.ville) manque.push("Indiquez le code postal et la ville.");
+    if (manque.length) return json({ ok: false, erreur: "incomplet", messages: manque }, 400);
+  }
   /* Les autres envois s'ajoutent en lignes du meme panier : un seul
      paiement, une seule facture, un seul rappel. */
-  const lignesAutres = lignesAutresEnvois(autres.envois);
-  const panier = { ...panierSien, lignes: [...panierSien.lignes, ...lignesAutres],
+  const lignesAutres = lignesAutresEnvois(autres.envois, finition);
+  /* L'adresse suit le paiement meme quand seuls des tirages deja regles
+     partent : le rappel de Matt la reprend (« À POSTER À »). */
+  const panier = { ...panierSien, adresse: adresseSienne || panierSien.adresse, lignes: [...panierSien.lignes, ...lignesAutres],
                    total: panierSien.total + lignesAutres.reduce((s, l) => s + l.montant, 0) };
   if (panier.total > LIEN_MAX)
     return json({ ok: false, erreur: "trop_haut", messages: ["Ce total dépasse ce qui peut être réglé en ligne. " + (marqueDe(g.marque).tel ? "Appelez Matteo au 06 47 76 54 17." : "Écrivez-moi à mattlaphototiktok@gmail.com.")] }, 400);
 
   const now = Date.now();
-  const tiragesTexte = Object.entries(tir.numeros)
+  const tiragesTexte = Object.entries(numeros)
     .map(([cle, n]) => ((TAILLES.find(x => x.cle === cle) || {}).nom || cle) + " : " + n).join("\n");
-  const adresseTexte = panier.adresse
-    ? [panier.adresse.nom, panier.adresse.ligne1, panier.adresse.ligne2,
-       [panier.adresse.cp, panier.adresse.ville].filter(Boolean).join(" ")].filter(Boolean).join("\n")
+  const adr = adresseSienne;
+  const adresseTexte = adr
+    ? [adr.nom, adr.ligne1, adr.ligne2, [adr.cp, adr.ville].filter(Boolean).join(" ")].filter(Boolean).join("\n")
     : "";
 
   /* Une selection en attente de paiement, puis modifiee : le lien d'avant
@@ -183,7 +226,9 @@ export default async (request) => {
   g.coeurs = coeurs; g.notes = notes;
   g.selection = {
     coeurs, notes, tirages: corps.tirages && typeof corps.tirages === "object" ? corps.tirages : {},
-    tiragesTexte, adresse: panier.adresse, adresseTexte,
+    tiragesTexte, adresse: adr, adresseTexte, finition,
+    /* Les tirages deja regles a la reservation, et ceux encore sans photo. */
+    dejaRegles: nbCompris, inclusSansPhoto: sansPhoto.join(", "),
     envois: autres.envois.map(e => ({ adresse: e.adresse, adresseTexte: e.adresseTexte,
                                       tirages: e.tirages, tiragesTexte: e.tiragesTexte, nb: e.nb })),
     enPlus, comprises: g.quota ? Math.min(coeurs.length, restant) : 0, montant: panier.total, at: now,
