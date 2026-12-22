@@ -663,6 +663,11 @@
   .ag-now{position:absolute;left:0;right:0;height:2px;background:var(--danger);z-index:3;pointer-events:none;}
   .ag-now::before{content:"";position:absolute;left:-4px;top:-4px;width:10px;height:10px;border-radius:50%;background:var(--danger);}
   @media(max-width:560px){ .ag{--hh:50px;--gut:34px;} .ag.jour{--gut:42px;} .ag-b{padding:3px 2px 2px 4px;} .ag-b .nm{font-size:11px;} .ag:not(.jour) .ag-b .ty{display:none;} }
+  /* glisser d'une semaine (ou d'un mois) a l'autre (22/12/2026) : la grille
+     vit dans un cadre qui coupe ce qui depasse sur les cotes ; le rembourrage
+     laisse la place a l'ombre, les marges negatives gardent la mise en page */
+  .ag-cadre{position:relative;overflow:hidden;padding:2px 6px 10px;margin:-2px -6px -10px;}
+  .ag-sortant{position:absolute !important;top:2px;left:6px;right:6px;margin:0;pointer-events:none;}
 
   /* ---------- menu "+" range par familles ---------- */
   .add-fam{font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);margin:14px 2px 0;}
@@ -7807,7 +7812,7 @@ function renderCalendrier(){
     <h2>${MOIS[mo-1]} ${an}</h2>
     ${agendaMois!==auj.slice(0,7)?`<button class="cal-auj" onclick="agendaAujourdhui()">Aujourd'hui</button>`:""}
     <button class="cal-nav" onclick="agendaDecaler(1)" aria-label="Mois suivant"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></button>
-  </div><div class="cal" id="calGrille">`;
+  </div><div class="ag-cadre"><div class="cal" id="calGrille">`;
   ["lun","mar","mer","jeu","ven","sam","dim"].forEach(j=>h+=`<div class="cal-js">${j}</div>`);
   jours.forEach((d,i)=>{
     const dansMois=d.slice(0,7)===agendaMois;
@@ -7833,7 +7838,7 @@ function renderCalendrier(){
     if(puces.length>max) contenu+=`<span class="cal-plus">+${puces.length-max}</span>`;
     h+=`<div class="${cls.join(" ")}" onclick="agendaChoisir('${d}')"><span class="n">${Number(d.slice(8,10))}</span>${contenu}</div>`;
   });
-  h+=`</div>
+  h+=`</div></div>
   <div class="cal-leg">
     <span><i style="background:var(--baby)"></i>Mybabyshoot</span>
     <span><i style="background:var(--lumiere)"></i>Maison Lumière</span>
@@ -7858,25 +7863,22 @@ function renderCalendrier(){
   h+=`<button class="btn ghost wide sm" style="margin-top:6px" onclick="nouvelleSeanceLe('${agendaJour}')">Ajouter une séance ce jour-là</button>`;
   box.innerHTML=h;
 
-  // glisser vers la gauche ou la droite change de mois
+  // glisser vers la gauche ou la droite change de mois : le mois suit le doigt
   const g=document.getElementById("calGrille");
-  if(g){
-    let x0=null,y0=null;
-    g.addEventListener("touchstart",e=>{ const t=e.touches[0]; x0=t.clientX; y0=t.clientY; },{passive:true});
-    g.addEventListener("touchend",e=>{
-      if(x0===null) return;
-      const t=e.changedTouches[0], dx=t.clientX-x0, dy=t.clientY-y0; x0=null;
-      if(Math.abs(dx)>60&&Math.abs(dx)>Math.abs(dy)*1.5) agendaDecaler(dx<0?1:-1);
-    },{passive:true});
-  }
+  if(g) brancherGlisseDoigt(g,(n,dx)=>agendaDecaler(n,dx));
 }
-function agendaDecaler(n){
-  const an=Number(agendaMois.slice(0,4)), mo=Number(agendaMois.slice(5,7));
-  agendaMois=isoLocal(new Date(an,mo-1+n,1)).slice(0,7);
-  agendaJour="";
-  renderCalendrier();
+function agendaDecaler(n,dx){
+  agendaGlisser("calGrille",n,dx,()=>{
+    const an=Number(agendaMois.slice(0,4)), mo=Number(agendaMois.slice(5,7));
+    agendaMois=isoLocal(new Date(an,mo-1+n,1)).slice(0,7);
+    agendaJour="";
+    renderCalendrier();
+  });
 }
-function agendaAujourdhui(){ agendaMois=""; agendaJour=""; renderCalendrier(); }
+function agendaAujourdhui(){
+  const cible=jourLocal().slice(0,7), avant=agendaMois||cible;
+  agendaGlisser("calGrille",cible>avant?1:(cible<avant?-1:0),0,()=>{ agendaMois=""; agendaJour=""; renderCalendrier(); });
+}
 function agendaChoisir(d){
   agendaJour=d;
   if(d.slice(0,7)!==agendaMois) agendaMois=d.slice(0,7);
@@ -7907,13 +7909,19 @@ function hhmmAgenda(min){ min=Math.round(min); const h=Math.floor(min/60)%24, m=
 const MOIS_COURT=["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];
 function lundiDe(d){ const x=parseDate(d); x.setDate(x.getDate()-((x.getDay()+6)%7)); return isoLocal(x); }
 function agendaVoirJour(d){ agendaJour=d; agendaMois=d.slice(0,7); setAgendaMode("jour"); }
-function agendaDecalerGrille(n){
+function agendaDecalerGrille(n,dx){
   const auj=jourLocal(); if(!agendaJour) agendaJour=auj;
-  agendaJour=addDays(agendaJour,(agendaMode==="jour"?1:7)*n);
-  agendaMois=agendaJour.slice(0,7);
-  renderGrilleAgenda();
+  agendaGlisser("agGrille",n,dx,()=>{
+    agendaJour=addDays(agendaJour,(agendaMode==="jour"?1:7)*n);
+    agendaMois=agendaJour.slice(0,7);
+    renderGrilleAgenda();
+  });
 }
-function agendaGrilleAujourdhui(){ agendaJour=jourLocal(); agendaMois=agendaJour.slice(0,7); renderGrilleAgenda(); }
+function agendaGrilleAujourdhui(){
+  const auj=jourLocal(), avant=agendaJour||auj, jour=agendaMode==="jour";
+  const cible=jour?auj:lundiDe(auj), ref=jour?avant:lundiDe(avant);
+  agendaGlisser("agGrille",cible>ref?1:(cible<ref?-1:0),0,()=>{ agendaJour=auj; agendaMois=auj.slice(0,7); renderGrilleAgenda(); });
+}
 function renderGrilleAgenda(){
   const box=document.getElementById("agendaBody");
   const auj=jourLocal();
@@ -7981,7 +7989,9 @@ function renderGrilleAgenda(){
     <button class="cal-nav" onclick="agendaDecalerGrille(1)" aria-label="${jourSeul?"Jour suivant":"Semaine suivante"}"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></button>
   </div>`;
 
-  h+=`<div class="ag${jourSeul?" jour":""}" id="agGrille" style="--n:${jours.length};--nh:${nh}">`;
+  // la hauteur d'une heure choisie en pincant (gardee sur l'appareil, une pour la semaine, une pour le jour)
+  const hhGardee=agHauteurGardee(jourSeul);
+  h+=`<div class="ag-cadre"><div class="ag${jourSeul?" jour":""}" id="agGrille" style="--n:${jours.length};--nh:${nh}${hhGardee?";--hh:"+hhGardee+"px":""}">`;
   // les jours de la semaine (touchables : ouvrent la journee)
   h+=`<div class="ag-tete"><span></span>`+jours.map(d=>{ const x=parseDate(d);
     return `<button class="ag-jt${d===auj?" auj":""}" onclick="agendaVoirJour('${d}')"><span class="js">${JOURS[x.getDay()].slice(0,3)}</span><span class="n">${x.getDate()}</span></button>`; }).join("")+`</div>`;
@@ -8006,7 +8016,7 @@ function renderGrilleAgenda(){
     if(d===auj&&minNow>=h0&&minNow<=h1) h+=`<div class="ag-now" style="top:calc(var(--hh) * ${(minNow-h0)/60})"></div>`;
     h+=`</div>`;
   });
-  h+=`</div></div>`;
+  h+=`</div></div></div>`;
 
   const nb=actives.length;
   h+=`<div class="cal-leg">
@@ -8022,26 +8032,135 @@ function renderGrilleAgenda(){
       annulees.forEach(s=>h+=seanceRow(s,true,`ouvrirDepuisAgenda('${s.id}')`));
     }
     h+=`<button class="btn ghost wide sm" style="margin-top:10px" onclick="nouvelleSeanceLe('${agendaJour}')">Ajouter une séance ce jour-là</button>`;
-    h+=`<div class="aide" style="margin:10px 4px 0">Pour bloquer : touche une case (une heure), ou appuie longuement et glisse pour en prendre plusieurs. À la souris : clique et glisse.</div>`;
+    h+=`<div class="aide" style="margin:10px 4px 0">Pour bloquer : touche une case (une heure), ou appuie longuement et glisse pour en prendre plusieurs. À la souris : clique et glisse. Pour agrandir ou rapetisser les heures : pince avec deux doigts (à la souris : Ctrl et la molette).</div>`;
   } else {
-    h+=`<div class="aide" style="margin:8px 4px 0">Touche un jour pour le voir en grand. Pour bloquer un créneau : appuie longuement sur une case puis glisse le doigt (à la souris : clique et glisse).</div>`;
+    h+=`<div class="aide" style="margin:8px 4px 0">Touche un jour pour le voir en grand. Pour bloquer un créneau : appuie longuement sur une case puis glisse le doigt (à la souris : clique et glisse). Pour agrandir ou rapetisser les heures : pince avec deux doigts (à la souris : Ctrl et la molette).</div>`;
   }
   box.innerHTML=h;
   agGrilleInfo={h0,h1,jourSeul};
   brancherSelectionAgenda();
 
-  // glisser vers la gauche ou la droite : semaine (ou jour) suivante
+  // glisser vers la gauche ou la droite : la semaine (ou le jour) suit le doigt,
+  // puis la suivante arrive ; pincer a deux doigts agrandit ou rapetisse les heures
   const g=document.getElementById("agGrille");
-  if(g){
-    let x0=null,y0=null;
-    g.addEventListener("touchstart",e=>{ const t=e.touches[0]; x0=t.clientX; y0=t.clientY; },{passive:true});
-    g.addEventListener("touchend",e=>{
-      if(x0===null) return;
-      const t=e.changedTouches[0], dx=t.clientX-x0, dy=t.clientY-y0; x0=null;
-      if(agSel) return;   // une selection en cours ne change pas de semaine
-      if(Math.abs(dx)>60&&Math.abs(dx)>Math.abs(dy)*1.5) agendaDecalerGrille(dx<0?1:-1);
-    },{passive:true});
+  if(g){ brancherGlisseDoigt(g,(n,dx)=>agendaDecalerGrille(n,dx)); brancherZoomAgenda(g); }
+}
+/* ---------- GLISSER ET ZOOMER COMME SUR GOOGLE AGENDA (22/12/2026) ----------
+   Matt : « pouvoir slider l'agenda pour agrandir ou rapetisser comme sur
+   Google Agenda, et quand je tourne les semaines ou mois il faut qu'on voie
+   que ça slide, là c'est instantané ».
+   - Changer de periode (fleches, « Aujourd'hui », glisser) : l'ancienne
+     grille part sur le cote pendant que la nouvelle arrive. Au doigt, la
+     grille suit le doigt, puis termine le mouvement (ou revient en place si
+     le geste est trop court).
+   - Pincer a deux doigts (ou Ctrl et la molette, ou pincer sur le pave
+     tactile) change la hauteur d'une heure ; le point sous les doigts reste
+     en place. La hauteur est gardee sur l'appareil.
+   Si le telephone demande moins d'animations, tout reste instantane. */
+var AG_HH_MIN=24, AG_HH_MAX=160;
+var agPince=null;          // {dist, hh} pendant un pincement a deux doigts
+var agZoomMinuteur=null;
+function agMouvementReduit(){ try{ return matchMedia("(prefers-reduced-motion: reduce)").matches; }catch(e){ return false; } }
+/* rendre() dessine la nouvelle periode ; n : +1 suivante (part a gauche),
+   -1 precedente, 0 sans glissement ; dx : ce que le doigt a deja fait. */
+function agendaGlisser(id,n,dx,rendre){
+  const ancien=document.getElementById(id);
+  rendre();
+  const nouveau=document.getElementById(id);
+  if(!n||!ancien||!nouveau||ancien===nouveau||agMouvementReduit()||typeof nouveau.animate!=="function") return;
+  const cadre=nouveau.parentElement;
+  if(!cadre||!cadre.classList.contains("ag-cadre")) return;
+  const W=nouveau.getBoundingClientRect().width; if(!W) return;
+  dx=Number(dx)||0;
+  ancien.removeAttribute("id"); ancien.classList.add("ag-sortant"); ancien.style.transform="";
+  cadre.appendChild(ancien);
+  const duree=Math.round(Math.max(170,330*(1-Math.min(.7,Math.abs(dx)/W)))), courbe="cubic-bezier(.25,.8,.3,1)";
+  ancien.animate([{transform:`translateX(${dx}px)`},{transform:`translateX(${-n*W}px)`}],{duration:duree,easing:courbe,fill:"forwards"});
+  const a=nouveau.animate([{transform:`translateX(${n*W+dx}px)`},{transform:"translateX(0)"}],{duration:duree,easing:courbe});
+  const fin=()=>ancien.remove();
+  a.onfinish=fin; a.oncancel=fin; setTimeout(fin,duree+150);
+  // le titre de la periode change en douceur
+  const t=document.querySelector("#agendaBody .cal-tete h2");
+  if(t) t.animate([{opacity:0,transform:`translateX(${n*14}px)`},{opacity:1,transform:"none"}],{duration:Math.min(260,duree),easing:"ease-out"});
+}
+/* La grille suit le doigt a l'horizontale ; au lacher, assez loin : periode
+   suivante ou precedente, sinon elle revient en place. Un geste vertical
+   fait defiler la page comme avant ; l'appui long (blocage) et le pincement
+   (zoom) ne font jamais changer de periode. */
+function brancherGlisseDoigt(el,aller){
+  let x0=null,y0=null,sens=null,dx=0;
+  const remettre=anim=>{
+    const tr=el.style.transform; if(!tr) return;
+    el.style.transform="";
+    if(anim&&typeof el.animate==="function"&&!agMouvementReduit())
+      el.animate([{transform:tr},{transform:"translateX(0)"}],{duration:220,easing:"cubic-bezier(.25,.8,.3,1)"});
+  };
+  el.addEventListener("touchstart",e=>{
+    if(e.touches.length!==1){ x0=null; remettre(true); return; }
+    const t=e.touches[0]; x0=t.clientX; y0=t.clientY; sens=null; dx=0;
+  },{passive:true});
+  el.addEventListener("touchmove",e=>{
+    if(x0===null) return;
+    if(agSel||agPince||e.touches.length!==1){ x0=null; remettre(true); return; }
+    const t=e.touches[0], ddx=t.clientX-x0, ddy=t.clientY-y0;
+    if(!sens){ if(Math.abs(ddx)<10&&Math.abs(ddy)<10) return; sens=Math.abs(ddx)>Math.abs(ddy)*1.2?"h":"v"; }
+    if(sens!=="h") return;
+    dx=ddx; el.style.transform="translateX("+dx+"px)";
+  },{passive:true});
+  el.addEventListener("touchend",()=>{
+    if(x0===null) return; x0=null;
+    if(sens!=="h"||agSel||agPince){ remettre(true); return; }
+    const W=el.getBoundingClientRect().width||320;
+    if(Math.abs(dx)>Math.min(70,W*.18)){ const d=dx; el.style.transform=""; aller(d<0?1:-1,d); }
+    else remettre(true);
+  },{passive:true});
+  el.addEventListener("touchcancel",()=>{ x0=null; remettre(true); },{passive:true});
+}
+function agHauteurCle(jour){ return "studio_agenda_hh_"+(jour?"jour":"semaine"); }
+function agHauteurGardee(jour){
+  try{ const v=Number(localStorage.getItem(agHauteurCle(jour))); return v>=AG_HH_MIN&&v<=AG_HH_MAX?Math.round(v):0; }catch(e){ return 0; }
+}
+function agHauteurDe(g){ return parseFloat(getComputedStyle(g).getPropertyValue("--hh"))||52; }
+function parentDefilant(el){
+  for(let p=el.parentElement;p&&p!==document.body;p=p.parentElement){
+    const o=getComputedStyle(p).overflowY;
+    if((o==="auto"||o==="scroll")&&p.scrollHeight>p.clientHeight) return p;
   }
+  return document.scrollingElement||document.documentElement;
+}
+/* Change la hauteur d'une heure ; le point a la hauteur yEcran reste sous les doigts. */
+function agZoomer(g,hh,yEcran){
+  hh=Math.max(AG_HH_MIN,Math.min(AG_HH_MAX,hh));
+  const avant=agHauteurDe(g); if(Math.abs(hh-avant)<.2) return;
+  const corps=g.querySelector(".ag-corps"), haut=corps?corps.getBoundingClientRect().top:0;
+  g.style.setProperty("--hh",hh.toFixed(1)+"px");
+  if(corps&&yEcran>haut){ const sc=parentDefilant(g); sc.scrollTop+=(yEcran-haut)*(hh/avant-1); }
+  clearTimeout(agZoomMinuteur);
+  agZoomMinuteur=setTimeout(()=>{ try{ localStorage.setItem(agHauteurCle(agGrilleInfo.jourSeul),String(Math.round(hh))); }catch(e){} },250);
+}
+function brancherZoomAgenda(g){
+  g.addEventListener("touchstart",e=>{
+    if(e.touches.length!==2) return;
+    const a=e.touches[0], b=e.touches[1];
+    agPince={dist:Math.max(20,Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)),hh:agHauteurDe(g)};
+    agSelNettoyer();   // un blocage commence puis un 2e doigt : on zoome, on ne bloque pas
+  },{passive:true});
+  g.addEventListener("touchmove",e=>{
+    if(!agPince||e.touches.length!==2) return;
+    if(e.cancelable) e.preventDefault();
+    const a=e.touches[0], b=e.touches[1];
+    const dist=Math.max(20,Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY));
+    agZoomer(g,agPince.hh*dist/agPince.dist,(a.clientY+b.clientY)/2);
+  },{passive:false});
+  const finir=e=>{ if(agPince&&!e.touches.length) agPince=null; };
+  g.addEventListener("touchend",finir,{passive:true});
+  g.addEventListener("touchcancel",finir,{passive:true});
+  // a la souris : Ctrl et la molette ; sur un pave tactile, pincer envoie la meme chose
+  g.addEventListener("wheel",e=>{
+    if(!e.ctrlKey) return;
+    e.preventDefault();
+    agZoomer(g,agHauteurDe(g)*Math.exp(-e.deltaY*.0025),e.clientY);
+  },{passive:false});
 }
 /* ---------- BLOQUER EN GLISSANT SUR L'AGENDA (21/12/2026) ----------
    Matt : « pouvoir sélectionner plusieurs cases sur une journée pour bloquer
@@ -8103,7 +8222,8 @@ function brancherSelectionAgenda(){
     // le doigt : appui long, puis glisser
     let minuteur=null, x0=0, y0=0;
     col.addEventListener("touchstart",e=>{
-      if(e.touches.length!==1||e.target.closest(".ag-b")) return;
+      if(e.touches.length!==1){ clearTimeout(minuteur); minuteur=null; return; }   // deux doigts : c'est un zoom
+      if(e.target.closest(".ag-b")) return;
       const t=e.touches[0]; x0=t.clientX; y0=t.clientY;
       clearTimeout(minuteur);
       minuteur=setTimeout(()=>{
