@@ -1039,8 +1039,12 @@
 <section id="galeries" class="view">
   <div class="brandbar" id="galeriesBrandbar" style="margin-top:14px"></div>
   <div class="subtabs" id="galSubtabs"></div>
-  <button class="btn wide" style="margin:12px 0 2px" onclick="choisirClienteGalerie()">
-    <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Créer une galerie</button>
+  <div style="display:flex;gap:8px;margin:12px 0 2px">
+    <button class="btn" style="flex:1" onclick="choisirClienteGalerie()">
+      <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Créer une galerie</button>
+    <button class="btn ghost" style="flex:1" onclick="openGalerieRapide()">
+      <svg viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>Galerie rapide</button>
+  </div>
   <div class="search">
     <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
     <input id="galSearch" type="text" placeholder="Chercher une cliente..." oninput="redessinerGaleriesVue()">
@@ -4381,8 +4385,9 @@ function choisirClienteGalerie(){
       <input id="cgRecherche" type="text" placeholder="Nom, téléphone, mail..." autocomplete="off" oninput="listerClientesGalerie()">
     </div>
     <div id="cgListe"></div>
-    <div style="font-size:12.5px;color:var(--ink-3);line-height:1.55;margin-top:12px">Elle n'est pas dans la liste ? Crée d'abord sa fiche :
-      <a style="cursor:pointer;text-decoration:underline" onclick="closeModal();openClientEdit(null)">nouvelle fiche client</a>.</div>`);
+    <div style="font-size:12.5px;color:var(--ink-3);line-height:1.55;margin-top:12px">Elle n'est pas dans la liste ?
+      <a style="cursor:pointer;text-decoration:underline;font-weight:600" onclick="openGalerieRapide()">Galerie rapide</a> (juste un nom, et son mail si tu l'as),
+      ou <a style="cursor:pointer;text-decoration:underline" onclick="closeModal();openClientEdit(null)">fiche client complète</a>.</div>`);
   listerClientesGalerie();
   /* Sur ordinateur, on peut taper tout de suite ; sur telephone, le clavier
      cacherait la liste. */
@@ -4442,6 +4447,106 @@ function galeriePourCliente(clientId){
 async function ajouterSeanceDepuisListe(jeton,clientId){
   await openGalerie(jeton);
   if(galOuverte && galOuverte.g && galOuverte.g.jeton===jeton && seanceManquanteGal(galOuverte.g)) openPreparerGalerie(clientId,true);
+}
+
+/* ---------- la galerie rapide (22/12/2026) ----------
+   Matt : « des clients qui ne sont pas passés par le site, ils n'ont pas mis
+   leur adresse mail, ni leur nom [...] j'aimerais pouvoir créer une galerie
+   sans pour autant mettre de paiement [...] et sans devoir passer par la
+   création d'une fiche client ».
+   Un nom (meme un prenom), son mail si Matt l'a, et on passe aux photos. En
+   coulisses le CRM pose une petite fiche (nom, mail, telephone) : c'est elle
+   qui recoit la selection, les commandes et les paiements, et c'est d'elle
+   que le serveur tire le nom et le mail (jamais du navigateur). Un mail deja
+   connu dans la meme marque reprend la fiche existante au lieu d'en creer
+   une seconde. Un reglement deja recu se note tout de suite (seance
+   « Faite » et paiement « Soldé », comme a la creation d'une fiche) ; sinon
+   rien n'est demande, et la galerie part sans facture. */
+let rapideMarque="matt-la-photo";
+function openGalerieRapide(){
+  if(!CLOUD){ alert("Disponible seulement en ligne : les galeries sont sur le serveur."); return; }
+  if(galPrep && galPrep.enCours){ alert("Une galerie est déjà en cours d'envoi. Attends qu'elle se termine."); return; }
+  rapideMarque=GAL_MARQUES.includes(FILTER)?FILTER:"matt-la-photo";
+  const seg=GAL_MARQUES.map(b=>`<button type="button" data-b="${b}" class="${b===rapideMarque?"on":""}" onclick="choisirMarqueRapide('${b}')">${esc(BRANDS[b].name)}</button>`).join("");
+  openModal(`<h2>Galerie rapide</h2>
+    <div style="font-size:13.5px;color:var(--ink-2);line-height:1.55;margin-bottom:14px">Pour un shooting perso, ou quelqu'un qui n'est pas passé par le site : juste de quoi lui envoyer sa galerie. <b>Aucun paiement demandé.</b></div>
+    <div class="field"><label>Marque</label><div class="seg brands" id="grMarque">${seg}</div></div>
+    <div class="field"><label>Son nom *</label><input id="grNom" placeholder="Un prénom suffit : Léa, ou Léa Martin" autocomplete="off"></div>
+    <div class="field"><label>Son mail</label><input id="grEmail" type="email" inputmode="email" placeholder="Pour lui envoyer la galerie par mail" autocomplete="off" oninput="majGalerieRapide()">
+      <div id="grEmailNote" style="font-size:12px;color:var(--ink-3);margin-top:5px;line-height:1.5"></div></div>
+    <div class="field"><label>Son téléphone</label><input id="grTel" inputmode="tel" placeholder="Facultatif" autocomplete="off"></div>
+    <div class="field two"><label>Déjà réglé ?</label>
+      <input id="grMontant" inputmode="decimal" placeholder="Montant (facultatif)">
+      <input id="grDate" type="date" value="${jourLocal()}"></div>
+    <div style="font-size:12px;color:var(--ink-3);margin:-6px 0 16px;line-height:1.5">S'il t'a déjà payé, note-le ici : le montant compte dans tes chiffres (une séance « Faite » et un paiement « Soldé » à cette date). Sinon laisse vide, rien ne lui sera demandé. Tu pourras aussi l'ajouter plus tard depuis sa fiche.</div>
+    <button class="btn wide" onclick="lancerGalerieRapide()">Continuer : choisir les photos</button>`);
+  majGalerieRapide();
+  try{ if(matchMedia("(pointer:fine)").matches) document.getElementById("grNom").focus(); }catch(e){}
+}
+function choisirMarqueRapide(b){
+  if(!GAL_MARQUES.includes(b)) return;
+  rapideMarque=b;
+  document.querySelectorAll("#grMarque button").forEach(x=>x.classList.toggle("on",x.dataset.b===b));
+  majGalerieRapide();
+}
+function ficheParMailRapide(email,marque){
+  const e=String(email||"").trim().toLowerCase(); if(!e) return null;
+  return (DB.clients||[]).find(c=>c.brand===marque && String(c.email||"").trim().toLowerCase()===e)||null;
+}
+/* Sous le mail : ce qui se passera avec, ou sans. */
+function majGalerieRapide(){
+  const el=document.getElementById("grEmailNote"); if(!el) return;
+  const email=((document.getElementById("grEmail")||{}).value||"").trim();
+  const c=ficheParMailRapide(email,rapideMarque);
+  el.innerHTML=c
+    ?`<b style="color:var(--ok)">Une fiche existe déjà avec ce mail : ${esc(c.name||"sans nom")}.</b> La galerie ira dans sa fiche, sans en créer une seconde.`
+    :email?"Tu pourras lui envoyer la galerie par mail, sans facture."
+    :"Pas de mail ? Laisse vide : tu copieras le lien pour le lui envoyer (WhatsApp, Instagram...).";
+}
+function lancerGalerieRapide(){
+  const val=id=>((document.getElementById(id)||{}).value||"").trim();
+  const nom=val("grNom").replace(/\s+/g," "), email=val("grEmail"), tel=val("grTel"), montantTxt=val("grMontant");
+  const date=val("grDate")||jourLocal();
+  if(!nom){ alert("Donne au moins un prénom : c'est avec lui que la galerie l'accueille."); return; }
+  if(email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)){ alert("Ce mail ne semble pas complet. Corrige-le, ou laisse le champ vide."); return; }
+  const montant=num(montantTxt);
+  if(montantTxt && !(montant>0)){ alert("Le montant doit être un nombre, par exemple 150. Ou laisse le champ vide."); return; }
+  const marque=rapideMarque, matt=marque==="matt-la-photo";
+  let c=ficheParMailRapide(email,marque);
+  const existait=!!c;
+  if(!c){
+    c={id:uid(),createdAt:Date.now(),brand:marque,name:nom,status:"Client",type:matt?"Shooting perso":"",
+       tel,email,insta:"",budget:"",source:"",notes:"Fiche créée par une galerie rapide.",eventDate:"",wishes:"",rapide:true};
+    DB.clients.push(c);
+  } else if(tel && !c.tel) c.tel=tel;
+  if(montant>0){
+    const type=c.type||(matt?"Shooting perso":"Séance");
+    DB.seances.push({id:uid(),brand:marque,clientId:c.id,type,date,time:"",place:"",status:"Faite",
+      notes:"Séance notée avec une galerie rapide."});
+    DB.paiements.push({id:uid(),createdAt:Date.now(),brand:marque,clientId:c.id,label:type,total:String(montant),acompte:String(montant),
+      statut:"Solde",date,dueDate:date,notes:"Réglé en totalité. Saisi avec une galerie rapide."});
+  }
+  saveDB();
+  toast(existait?"La galerie ira dans la fiche de "+c.name:"Petite fiche créée pour "+c.name);
+  openPreparerGalerie(c.id);
+}
+/* Envoie les donnees au serveur tout de suite, sans attendre le delai
+   habituel : une fiche qui vient d'etre creee (galerie rapide) doit y etre
+   avant que la galerie ne la demande. */
+async function pousserDonneesMaintenant(){
+  if(!CLOUD||applying||!authed) return false;
+  clearTimeout(pushTimer);
+  try{
+    const res=await fetch(ENDPOINT,{headers:apiHeaders(),cache:"no-store"});
+    if(res.status===401){ handleUnauthorized(); return false; }
+    if(res.ok){
+      const added=mergeCloud((await res.json())||{});
+      if(added||mergeCloud.majs){ try{ localStorage.setItem(KEY,JSON.stringify(DB)); }catch(e){} }
+    }
+    const r=await fetch(ENDPOINT,{method:"PUT",headers:apiHeaders(true),body:JSON.stringify(currentData())});
+    DB.lastPull=Date.now();
+    return r.ok;
+  }catch(e){ return false; }
 }
 
 /* ---------- dans la fiche de la cliente ---------- */
@@ -4708,8 +4813,10 @@ function majFormulesGal(){
         <select id="gpFormuleN" onchange="majQuotaGal()">${opt(fn)}</select>${d.formules.naissance&&fn===d.formules.naissance?note:""}</div>`;
   } else {
     const f=val("gpFormule")??(d.formule&&d.formule!=="duo"?d.formule:"");
+    /* « Sans formule » (galerie rapide, 22/12/2026) : quelqu'un qui n'est pas
+       passe par le site ; Matt donne lui-meme le nombre de retouches. */
     box.innerHTML=`<div class="field"><label>Formule *</label>
-      <select id="gpFormule" onchange="majQuotaGal()">${opt(f)}</select>${d.formule&&f===d.formule?note:""}</div>`;
+      <select id="gpFormule" onchange="majQuotaGal()">${opt(f)}<option value="libre"${f==="libre"?" selected":""}>Sans formule : je choisis le nombre de retouches</option></select>${d.formule&&f===d.formule?note:""}</div>`;
   }
   document.getElementById("gpSeanceNote").innerHTML=duo
     ?"Une seule galerie pour les deux séances, et un seul total de retouches qu'elle répartit comme elle veut. La naissance pas encore faite ? Mets seulement la grossesse : tu ajouteras la naissance plus tard, dans la même galerie."
@@ -4725,6 +4832,7 @@ function formuleChoisieGal(){
     return {duo:true,pret:!!(fg&&fn),base:quotaFormulesGal("duo",fg,fn),fg,fn};
   }
   const f=(document.getElementById("gpFormule")||{}).value||"";
+  if(f==="libre") return {duo:false,libre:true,pret:true,base:0,f:"libre"};
   return {duo:false,pret:!!f,base:quotaGal(f),f};
 }
 /* Le nombre se remplit d'apres la formule, tant que Matt n'y a pas touche. */
@@ -5218,7 +5326,10 @@ async function lancerGalerie(){
   const libre=p.ajout?"Ajouter les photos":"Créer la galerie";
   go.disabled=true; go.textContent=p.ajout?"Ajout des photos...":"Création de la galerie...";
   try{
-    const {statut,j}=await appelGal(corps);
+    let {statut,j}=await appelGal(corps);
+    /* Une fiche toute neuve (galerie rapide) n'est peut-etre pas encore sur
+       le serveur : on l'y envoie tout de suite, puis on reessaie une fois. */
+    if(!j.ok && statut===404 && !p.ajout && await pousserDonneesMaintenant()) ({statut,j}=await appelGal(corps));
     if(!j.ok){
       go.disabled=false; go.textContent=libre;
       const pourquoi={deja:"Cette séance est déjà dans la galerie.",trop:"Trop de photos pour une seule galerie.",
@@ -5346,7 +5457,7 @@ async function preRemplirGalerieMail(clientId){
   if(champ.value.trim() && champ.value.trim()!==g.adresse && dernierEnvoi>(g.createdAt||0)) return;
   champ.value=g.adresse;
   const n=document.getElementById("mfGalerieNote");
-  if(n) n.textContent="La galerie Mybabyshoot de "+(c.name||"la cliente")+", préparée le "+dateGal(g.createdAt)+".";
+  if(n) n.textContent="La galerie "+(((BRANDS[g.marque||c.brand]||{}).name)||"Mybabyshoot")+" de "+(c.name||"la cliente")+", préparée le "+dateGal(g.createdAt)+".";
 }
 
 /* L'ecran de fin, garde pour y revenir apres le choix de la couverture. */
@@ -5383,7 +5494,8 @@ function galeriePrete(clientId,adresse,nb,p){
     </div>
     <div id="finCouv"></div>
     ${blocTransfert}
-    ${c&&c.email?boutonsEnvoiGalerie(c):""}`);
+    ${c&&c.email?boutonsEnvoiGalerie(c)
+      :c&&!(p&&p.ajout)?`<div style="font-size:12.5px;color:var(--ink-3);line-height:1.55;margin-top:6px">Pas de mail dans sa fiche : copie le lien et envoie-le-lui (WhatsApp, Instagram...). Pour le lui envoyer par mail, ajoute son adresse dans sa fiche.</div>`:""}`);
   if(jeton) remplirCouvertureFin(jeton);
   if(galeriesVisibles()) renderGaleriesList();
 }
@@ -5406,6 +5518,12 @@ function boutonsEnvoiGalerie(c){
   if(!GAL_MARQUES.includes(c.brand) || venuAvecBonCadeau(c))
     return `<button class="btn wide" onclick="closeModal();openMailFinal('${id}')">Envoyer la galerie</button>`
       +note("Le lien de la galerie est déjà rempli dans le mail.");
+  /* Aucun montant enregistre (galerie rapide, shooting perso) : il n'y a
+     pas de facture a joindre, la galerie part seule (22/12/2026). */
+  const pf=paiementFacture(c);
+  if(!pf||!num(pf.total))
+    return `<button class="btn wide" style="margin-top:8px" onclick="closeModal();openMailFinal('${id}',{sansFacture:true})">Envoyer la galerie par mail</button>`
+      +note("Aucun paiement enregistré : la galerie part seule, sans facture. Le lien est déjà rempli dans le mail.");
   const f=factureDejaEnvoyee(c);
   const seule=`<button class="btn ${f?"":"ghost "}wide" style="margin-top:8px" onclick="closeModal();openMailFinal('${id}',{sansFacture:true})">Envoyer la galerie (sans facture)</button>`;
   const avec=`<button class="btn ${f?"ghost ":""}wide" style="margin-top:8px" onclick="closeModal();openMailFinal('${id}')">Envoyer galerie + facture</button>`;
@@ -12086,6 +12204,16 @@ function blocMailFinal(c){
      exactement ce qu'il fait, sinon Matt croit joindre un document. */
   const nomBouton = (c.brand==="maison-lumiere" || venuAvecBonCadeau(c))
     ? "la galerie" : "galerie + facture";
+  /* Aucun montant enregistre (galerie rapide, shooting perso, 22/12/2026) :
+     pas de facture possible, donc seulement la galerie seule. */
+  const pf=paiementFacture(c);
+  if(nomBouton==="galerie + facture" && (!pf||!num(pf.total))){
+    h+=`<button class="btn ${m&&m.date?"ghost":""} wide sm" style="margin-bottom:4px" onclick="openMailFinal('${c.id}',{sansFacture:true})">
+      <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>
+      ${m&&m.date?"Renvoyer":"Envoyer"} la galerie (sans facture)</button>
+      <div style="font-size:12px;color:var(--ink-3);line-height:1.5;margin:2px 2px 6px">Aucun paiement enregistré : pas de facture à joindre. Ajoute le paiement dans sa fiche pour pouvoir en envoyer une.</div>`;
+    return h;
+  }
   h+=`<button class="btn ${m&&m.date?"ghost":""} wide sm" style="margin-bottom:4px" onclick="openMailFinal('${c.id}')">
     <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>
     ${m&&m.date?"Renvoyer":"Envoyer"} ${nomBouton}</button>`;
@@ -12179,7 +12307,10 @@ function factureDejaEnvoyee(c){
 let mailFinalSansFacture=false;
 function openMailFinal(id,opts){
   const c=clientById(id); if(!c||!c.email) return;
-  const sansFacture=!!(opts&&opts.sansFacture) && c.brand==="mybabyshoot";
+  /* Sans facture : Mybabyshoot ET Matt la Photo (22/12/2026). Avant, Matt la
+     Photo exigeait toujours une facture, donc un paiement, meme pour un
+     shooting perso ; le serveur, lui, l'acceptait deja. */
+  const sansFacture=!!(opts&&opts.sansFacture) && GAL_MARQUES.includes(c.brand);
   mailFinalSansFacture=sansFacture;
   const r=DB.reglages||{};
   const avis=c.brand==="maison-lumiere"?r.avisLumiere:c.brand==="matt-la-photo"?r.avisMatt:r.avisMybabyshoot;
