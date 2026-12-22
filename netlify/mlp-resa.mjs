@@ -25,7 +25,7 @@
    (comme pour Mybabyshoot).
 
    LE PRIX EST CALCULE ICI, JAMAIS RECU DU NAVIGATEUR. */
-import { BRAND as BRAND_MBS, LOCK_TTL_MS, OPEN_DAYS, MIN_LEAD_DAYS, HORIZON_DAYS, DUREE_SEANCE_MIN,
+import { BRAND as BRAND_MBS, LOCK_TTL_MS, OPEN_DAYS, MIN_LEAD_DAYS, HORIZON_DAYS, DUREE_SEANCE_MIN, plageBlocage, blocageCouvre,
          acompteFor, todayISOParis, weekdayOf, addDaysISO, minutesDe, mariageConfirme } from "./mbs-lib.mjs";
 import { prixPhotos, PRIX_PHOTO, PRIX_PHOTO_DEGRESSIF, PHOTOS_DEGRESSIF_DES } from "./mbs-panier.mjs";
 
@@ -136,6 +136,7 @@ export function bloquePourMlp(data, date, time) {
     if (s.brand !== BRAND_MBS || s.type !== "Indispo" || s.status === "Annulee") return false;
     if (!(s.dateEnd ? (date >= s.date && date <= s.dateEnd) : date === s.date)) return false;
     if (!s.time) return true;
+    if (plageBlocage(s)) return blocageCouvre(s, time, DUREE_SHOOTING_MIN);   // une plage bloquee (21/12/2026)
     const e = ecart(s.time, time);
     return e !== null && e < DUREE_SEANCE_MIN;
   });

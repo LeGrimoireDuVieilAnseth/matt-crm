@@ -266,7 +266,9 @@ function bloqueDimanche(data, date, time, mini){
                        : { debut: minutesDe(time), duree: DUREE_SEANCE_MIN, habituelle: true };
   return (data.seances || []).some(s => s.brand === BRAND && s.type === "Indispo" && s.status !== "Annulee"
     && (s.dateEnd ? (date >= s.date && date <= s.dateEnd) : date === s.date)
-    && (!s.time || chevauchentDimanche(demande, { debut: minutesDe(s.time), duree: DUREE_SEANCE_MIN, habituelle: SLOTS.includes(String(s.time)) })));
+    && (!s.time || (plageBlocage(s)
+      ? blocageCouvre(s, time, demande.habituelle ? DUREE_CRENEAU_PLAGE : demande.duree)   // une plage : toute place qui la chevauche (21/12/2026)
+      : chevauchentDimanche(demande, { debut: minutesDe(s.time), duree: DUREE_SEANCE_MIN, habituelle: SLOTS.includes(String(s.time)) }))));
 }
 export function miniOccupe(data, date, time){ return !!quiOccupeDimanche(data, date, time, true); }
 export function miniLibre(data, date, time, now = Date.now()){
@@ -426,12 +428,35 @@ export function isLocked(data, date, time, now = Date.now()){
 //   time vide         -> journee entiere bloquee
 //   time renseigne    -> seul ce creneau est bloque
 //   dateEnd renseigne -> periode date..dateEnd bloquee (vacances)
+//   time + timeEnd    -> une PLAGE (21/12/2026, blocage glisse sur l'agenda) :
+//                        tout creneau qui la chevauche est bloque
 export function isBlocked(data, date, time){
   return data.seances.some(s =>
     s.brand === BRAND && s.type === "Indispo" && s.status !== "Annulee" &&
     (s.dateEnd ? (date >= s.date && date <= s.dateEnd) : date === s.date) &&
-    (!s.time || s.time === time)
+    blocageCouvre(s, time)
   );
+}
+/* La plage d'un blocage, en minutes ({ debut, fin }), ou null s'il n'en a
+   pas (journee entiere, ou ancien blocage d'une seule heure). */
+export function plageBlocage(s){
+  const debut = minutesDe(s && s.time), fin = minutesDe(s && s.timeEnd);
+  return debut !== null && fin !== null && fin > debut ? { debut, fin } : null;
+}
+/* Ce blocage couvre-t-il la place qui commence a `time` et dure `duree` ?
+   Sans heure : la journee entiere. Avec une plage : toute place qui la
+   chevauche. Avec une heure seule (format d'avant le 21/12/2026) : cette
+   heure-la, exactement comme avant. */
+/* Face a une plage bloquee, un creneau du site compte pour la seance la plus
+   longue (une naissance : 2 h 30), pour qu'aucune reservation ne deborde sur
+   le temps que Matt a bloque. */
+export const DUREE_CRENEAU_PLAGE = 150;
+export function blocageCouvre(s, time, duree = DUREE_CRENEAU_PLAGE){
+  if (!s.time) return true;
+  const p = plageBlocage(s);
+  if (!p) return s.time === time;
+  const t = minutesDe(time);
+  return t === null ? true : (t < p.fin && p.debut < t + duree);
 }
 
 /* Un mariage dont l'acompte est encaisse bloque la journee entiere de la

@@ -611,6 +611,59 @@
   .cal-leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px;}
   @media(max-width:560px){ .cal-c .h{display:none;} .cal-j{min-height:70px;padding:3px 2px 4px;} .cal-c{font-size:10px;padding:2px 2px 2px 3px;} }
 
+  /* ---------- agenda en grille horaire : semaine et jour (21/12/2026) ----------
+     Matt : « par mois, c'est des petites cases, c'est tout petit pour cliquer ».
+     Les heures a gauche, un jour par colonne, chaque seance a sa hauteur. */
+  .ag{--hh:52px;--gut:40px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);overflow:hidden;touch-action:pan-y;}
+  .ag.jour{--hh:66px;--gut:46px;}
+  .ag-tete,.ag-tout,.ag-corps{display:grid;grid-template-columns:var(--gut) repeat(var(--n),minmax(0,1fr));}
+  .ag-tete{border-bottom:1px solid var(--line);}
+  .ag-tete .ag-jt{border:none;background:none;font:inherit;padding:7px 0 6px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;color:var(--ink-3);min-width:0;}
+  .ag-jt .js{font-size:10.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;}
+  .ag-jt .n{font-size:15px;font-weight:600;color:var(--ink);width:30px;height:30px;display:grid;place-items:center;border-radius:50%;}
+  .ag-jt.auj .n{background:var(--fill);color:var(--fill-ink);}
+  .ag.jour .ag-tete{display:none;}
+  .ag-tout{border-bottom:1px solid var(--line);background:var(--surface-2);}
+  .ag-tout .ag-tl{font-size:10px;color:var(--ink-3);display:grid;place-items:center;text-align:center;line-height:1.15;padding:4px 2px;}
+  .ag-tout .ag-tc{min-width:0;padding:4px 2px;display:flex;flex-direction:column;gap:3px;border-left:1px solid var(--line);}
+  .ag-tout .ag-tc.bloque{background-image:repeating-linear-gradient(135deg,transparent 0 6px,var(--surface-3) 6px 12px);}
+  .ag-corps{position:relative;}
+  .ag-heures{position:relative;height:calc(var(--hh) * var(--nh));}
+  .ag-heures span{position:absolute;right:6px;transform:translateY(-50%);font-size:10.5px;font-weight:600;color:var(--ink-3);}
+  .ag-col{position:relative;height:calc(var(--hh) * var(--nh));border-left:1px solid var(--line);cursor:pointer;min-width:0;
+    background-image:repeating-linear-gradient(180deg,transparent 0 calc(var(--hh) - 1px),var(--line) calc(var(--hh) - 1px) var(--hh)),
+      repeating-linear-gradient(180deg,transparent 0 calc(var(--hh) / 2 - 1px),color-mix(in srgb,var(--line) 40%,transparent) calc(var(--hh) / 2 - 1px) calc(var(--hh) / 2));}
+  .ag{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;}
+  /* la plage en cours de selection (blocage glisse, 21/12/2026) */
+  .ag-sel{position:absolute;left:2px;right:2px;z-index:4;pointer-events:none;border:2px solid var(--fill);border-radius:8px;
+    background:color-mix(in srgb,var(--fill) 26%,transparent);display:flex;justify-content:center;align-items:flex-start;}
+  .ag-sel span{font-size:11px;font-weight:700;background:var(--fill);color:var(--fill-ink);padding:2px 7px;border-radius:0 0 7px 7px;white-space:nowrap;}
+  .ag-effet{font-size:13px;line-height:1.5;color:var(--ink-2);background:var(--surface-2);border-radius:12px;padding:10px 12px;margin:4px 0 14px;}
+  .ag-effet b{color:var(--ink);}
+  .ag-effet .att{color:var(--warn,#C77700);display:block;margin-top:6px;}
+  .ag-col.auj{background-color:color-mix(in srgb,var(--fill) 5%,transparent);}
+  .ag-col.bloque{background-image:repeating-linear-gradient(135deg,transparent 0 6px,var(--surface-3) 6px 12px),repeating-linear-gradient(180deg,transparent 0 calc(var(--hh) - 1px),var(--line) calc(var(--hh) - 1px) var(--hh));}
+  .ag-b{position:absolute;left:2px;right:2px;border:none;border-left:3px solid var(--ink-4);border-radius:7px;text-align:left;font:inherit;
+    padding:4px 4px 3px 5px;overflow:hidden;cursor:pointer;color:var(--ink);display:flex;flex-direction:column;gap:1px;min-height:26px;
+    box-shadow:0 1px 0 rgba(0,0,0,.04);}
+  .ag-b[data-b="mybabyshoot"]{border-left-color:var(--baby);background:var(--baby-soft);background:color-mix(in srgb,var(--baby) 22%,var(--surface));}
+  .ag-b[data-b="maison-lumiere"]{border-left-color:var(--lumiere);background:var(--lumiere-soft);background:color-mix(in srgb,var(--lumiere) 22%,var(--surface));}
+  .ag-b[data-b="matt-la-photo"]{border-left-color:var(--matt);background:var(--matt-soft);background:color-mix(in srgb,var(--matt) 20%,var(--surface));}
+  .ag-b.blk{border-left-color:var(--ink-3);color:var(--ink-2);background:var(--surface-2);background-image:repeating-linear-gradient(135deg,transparent 0 6px,var(--surface-3) 6px 12px);}
+  .ag-b.tout{position:static;min-height:0;padding:3px 4px 3px 5px;}
+  .ag-b .h{font-size:10.5px;font-weight:600;color:var(--ink-2);white-space:nowrap;}
+  .ag-b .nm{font-size:12px;font-weight:700;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .ag-b .ty{font-size:11px;color:var(--ink-2);line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .ag.jour .ag-b{left:6px;right:8px;padding:7px 10px 6px 10px;gap:2px;}
+  .ag.jour .ag-b .h{font-size:12.5px;}
+  .ag.jour .ag-b .nm{font-size:15px;white-space:normal;}
+  .ag.jour .ag-b .ty{font-size:13px;white-space:normal;}
+  .ag-b .st{align-self:flex-start;margin-top:3px;}
+  .ag:not(.jour) .ag-col .ag-b{min-height:40px;}   /* un rendez-vous court reste lisible et facile a toucher */
+  .ag-now{position:absolute;left:0;right:0;height:2px;background:var(--danger);z-index:3;pointer-events:none;}
+  .ag-now::before{content:"";position:absolute;left:-4px;top:-4px;width:10px;height:10px;border-radius:50%;background:var(--danger);}
+  @media(max-width:560px){ .ag{--hh:50px;--gut:34px;} .ag.jour{--gut:42px;} .ag-b{padding:3px 2px 2px 4px;} .ag-b .nm{font-size:11px;} .ag:not(.jour) .ag-b .ty{display:none;} }
+
   /* ---------- menu "+" range par familles ---------- */
   .add-fam{font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);margin:14px 2px 0;}
   .add-fam:first-child{margin-top:0;}
@@ -3149,6 +3202,7 @@ function openModal(html){
    fenetre se fermait et tout ce qui etait tape etait perdu. */
 let fondTouche=false;
 function closeModal(){
+  if(typeof agSelNettoyer==="function") agSelNettoyer();   // la plage choisie sur l'agenda s'efface
   document.getElementById("modalBg").classList.remove("on");
   document.body.style.overflow="";
   if(retourEnCours) return;   // c'est le retour qui ferme : rien a depiler
@@ -7618,7 +7672,7 @@ function openMove(id){
 function mbsSlotBusy(exceptId,date,time){
   return DB.seances.some(x=>x.id!==exceptId && x.brand==="mybabyshoot" && x.status!=="Annulee" &&
     (x.type==="Indispo"
-      ? ((x.dateEnd?(date>=x.date&&date<=x.dateEnd):date===x.date) && (!x.time||x.time===time))
+      ? ((x.dateEnd?(date>=x.date&&date<=x.dateEnd):date===x.date) && blocageCouvreCrm(x,time))
       : (x.date===date && x.time===time)));
 }
 function saveMove(id){
@@ -7636,8 +7690,11 @@ function saveMove(id){
 let agendaFilter="upcoming";
 function renderAgenda(){
   const pills=document.getElementById("agendaPills");
-  const modes=`<button class="pill ${agendaMode==="mois"?"on":""}" onclick="setAgendaMode('mois')">Calendrier</button><button class="pill ${agendaMode==="liste"?"on":""}" onclick="setAgendaMode('liste')">Liste</button>`;
+  /* Mois, semaine, jour (grilles) ou liste (21/12/2026) */
+  const modes=[["mois","Mois"],["semaine","Semaine"],["jour","Jour"],["liste","Liste"]]
+    .map(([k,l])=>`<button class="pill ${agendaMode===k?"on":""}" onclick="setAgendaMode('${k}')">${l}</button>`).join("");
   if(agendaMode==="mois"){ pills.innerHTML=modes; renderCalendrier(); return; }
+  if(agendaMode==="semaine"||agendaMode==="jour"){ pills.innerHTML=modes; renderGrilleAgenda(); return; }
   const opts=[["upcoming","À venir"],["today","Aujourd'hui"],["week","7 jours"],["past","Passées"],["all","Tout"]];
   pills.innerHTML=modes+'<span class="pill-sep"></span>'+opts.map(([k,l])=>`<button class="pill ${agendaFilter===k?"on":""}" onclick="setAgenda('${k}')">${l}</button>`).join("");
 
@@ -7694,14 +7751,22 @@ function jourLocal(){ return isoLocal(new Date()); }
    appelee avant que le script n'arrive jusqu'ici.
    ============================================================ */
 var AGENDA_MODE_STORE="studio_agenda_mode";
-var agendaMode="mois";
-try{ agendaMode=localStorage.getItem(AGENDA_MODE_STORE)==="liste"?"liste":"mois"; }catch(e){}
+var AGENDA_MODES=["mois","semaine","jour","liste"];
+var agendaMode="semaine";
+/* La semaine est la vue par defaut (21/12/2026, Matt : « par semaine, ça
+   sera mieux ») : posee une fois par appareil, ensuite son choix est garde. */
+try{
+  const m=localStorage.getItem(AGENDA_MODE_STORE);
+  agendaMode=AGENDA_MODES.indexOf(m)>=0?m:"semaine";
+  if(m==="mois"&&!localStorage.getItem("studio_agenda_semaine_pose")) agendaMode="semaine";
+  localStorage.setItem("studio_agenda_semaine_pose","1");
+}catch(e){}
 var agendaMois="";      // "AAAA-MM" affiche
 var agendaJour="";      // "AAAA-MM-JJ" choisi
 var ficheOrigine=null;  // {id, vue} : la fiche ouverte depuis l'agenda y ramene
 
 function setAgendaMode(m){
-  agendaMode=m==="liste"?"liste":"mois";
+  agendaMode=AGENDA_MODES.indexOf(m)>=0?m:"semaine";
   try{ localStorage.setItem(AGENDA_MODE_STORE,agendaMode); }catch(e){}
   renderAgenda();
 }
@@ -7781,7 +7846,7 @@ function renderCalendrier(){
   const dj=parJour[agendaJour]||[];
   const bj=blocsDuJour(agendaJour);
   const lab=agendaJour===auj?"Aujourd'hui":(agendaJour===addDays(auj,1)?"Demain":fmtDate(agendaJour));
-  h+=`<div class="grouplab">${lab}</div>`;
+  h+=`<div class="grouplab" style="display:flex;align-items:center;gap:10px">${lab}<button class="btn ghost sm" style="margin-left:auto;padding:5px 11px" onclick="agendaVoirJour('${agendaJour}')">Voir la journée</button></div>`;
   bj.forEach(b=>{
     h+=`<div class="row" onclick="openBlockEdit('${b.id}')">
       <div class="avatar" style="background:var(--ink-3)"><svg viewBox="0 0 24 24" style="width:20px;height:20px;stroke:#fff;stroke-width:2;fill:none;stroke-linecap:round;stroke-linejoin:round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div>
@@ -7817,6 +7882,328 @@ function agendaChoisir(d){
   if(d.slice(0,7)!==agendaMois) agendaMois=d.slice(0,7);
   renderCalendrier();
 }
+/* ---------- LA SEMAINE ET LE JOUR EN GRILLE HORAIRE (21/12/2026) ----------
+   Matt : « on voit uniquement sur le mois [...] c'est des petites cases,
+   c'est tout petit pour cliquer ». Les heures a gauche, un jour par colonne
+   (un seul en vue Jour), chaque seance posee a son heure avec une hauteur
+   qui suit sa duree. Les seances sans heure et les journees bloquees vont
+   dans la bande « journée » du haut. Toucher une seance ouvre la fiche de
+   la cliente ; toucher un jour (en-tete ou colonne vide) ouvre la vue Jour.
+   Les seances annulees ne prennent pas de place (le creneau est libre) :
+   la vue Jour les liste sous la grille. */
+/* Duree affichee : celle de la seance si elle est notee, sinon celle que
+   Matt annonce sur le site (grossesse environ 1 h 30, naissance 2 h a 2 h 30). */
+function dureeAgenda(s){
+  if(Number(s.duree)>0) return Number(s.duree);
+  const t=String(s.type||"").toLowerCase();
+  if(s.type==="Indispo") return 120;
+  if(/naiss/.test(t)) return 150;
+  if(/mariage/.test(t)) return 480;
+  if(/rdv|appel|t[eé]l[eé]ph|visio/.test(t)) return 30;
+  return 90;
+}
+function minutesAgenda(t){ const m=/^(\d{1,2})[:h](\d{2})/.exec(String(t||"")); return m?Number(m[1])*60+Number(m[2]):null; }
+function hhmmAgenda(min){ min=Math.round(min); const h=Math.floor(min/60)%24, m=min%60; return h+"h"+(m?String(m).padStart(2,"0"):""); }
+const MOIS_COURT=["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];
+function lundiDe(d){ const x=parseDate(d); x.setDate(x.getDate()-((x.getDay()+6)%7)); return isoLocal(x); }
+function agendaVoirJour(d){ agendaJour=d; agendaMois=d.slice(0,7); setAgendaMode("jour"); }
+function agendaDecalerGrille(n){
+  const auj=jourLocal(); if(!agendaJour) agendaJour=auj;
+  agendaJour=addDays(agendaJour,(agendaMode==="jour"?1:7)*n);
+  agendaMois=agendaJour.slice(0,7);
+  renderGrilleAgenda();
+}
+function agendaGrilleAujourdhui(){ agendaJour=jourLocal(); agendaMois=agendaJour.slice(0,7); renderGrilleAgenda(); }
+function renderGrilleAgenda(){
+  const box=document.getElementById("agendaBody");
+  const auj=jourLocal();
+  if(!agendaJour) agendaJour=auj;
+  const jourSeul=agendaMode==="jour";
+  const d0=jourSeul?agendaJour:lundiDe(agendaJour);
+  const jours=jourSeul?[d0]:[0,1,2,3,4,5,6].map(i=>addDays(d0,i));
+  const dans=d=>jours.indexOf(d)>=0;
+
+  // ce qui tombe dans la periode : les seances (toutes marques) et les blocages
+  const seances=DB.seances.filter(s=>s&&s.date&&s.type!=="Indispo"&&dans(s.date));
+  const actives=seances.filter(s=>s.status!=="Annulee");
+  const annulees=seances.filter(s=>s.status==="Annulee").sort((a,b)=>(a.time||"").localeCompare(b.time||""));
+  const blocs={}; jours.forEach(d=>blocs[d]=blocsDuJour(d));
+
+  // les heures montrees : 8 h a 20 h, elargies si une seance deborde
+  let h0=8*60, h1=20*60;
+  const poses=[];
+  actives.forEach(s=>{ const m=minutesAgenda(s.time); if(m!==null) poses.push({s,deb:m,fin:Math.min(24*60,m+dureeAgenda(s)),d:s.date}); });
+  jours.forEach(d=>blocs[d].forEach(b=>{ const m=minutesAgenda(b.time); if(m===null) return;
+    const pl=plageBlocageCrm(b); poses.push({b,deb:m,fin:pl?pl.fin:Math.min(24*60,m+dureeAgenda(b)),d}); }));
+  poses.forEach(p=>{ h0=Math.min(h0,Math.floor(p.deb/60)*60); h1=Math.max(h1,Math.ceil(p.fin/60)*60); });
+  const nh=(h1-h0)/60;
+
+  // deux rendez-vous qui se chevauchent le meme jour : cote a cote
+  jours.forEach(d=>{
+    const l=poses.filter(p=>p.d===d).sort((a,b)=>a.deb-b.deb||b.fin-a.fin);
+    let groupe=[], finGroupe=-1;
+    const fermer=()=>{ const n=Math.max(1,...groupe.map(p=>p.voie+1)); groupe.forEach(p=>p.voies=n); groupe=[]; };
+    l.forEach(p=>{
+      if(groupe.length&&p.deb>=finGroupe) fermer();
+      const prises=groupe.filter(q=>q.fin>p.deb).map(q=>q.voie);
+      let v=0; while(prises.indexOf(v)>=0) v++;
+      p.voie=v; groupe.push(p); finGroupe=Math.max(finGroupe,p.fin);
+    });
+    if(groupe.length) fermer();
+  });
+
+  const nomDe=s=>{ const c=s.clientId?clientById(s.clientId):null; return c?(jourSeul?c.name:prenomDe(c.name)):(acc(s.type)||"Séance"); };
+  const bloc=p=>{
+    const top=`calc(var(--hh) * ${(p.deb-h0)/60})`, haut=`calc(var(--hh) * ${(p.fin-p.deb)/60} - 2px)`;
+    const larg=p.voies>1?`left:calc(${100*p.voie/p.voies}% + 2px);right:auto;width:calc(${100/p.voies}% - 4px);`:"";
+    if(p.b) return `<button class="ag-b blk" style="top:${top};height:${haut};${larg}" onclick="event.stopPropagation();openBlockEdit('${p.b.id}',1)">
+      <span class="h">${jourSeul&&plageBlocageCrm(p.b)?hhmmAgenda(p.deb)+" à "+hhmmAgenda(p.fin):hhmmAgenda(p.deb)}</span><span class="nm">Bloqué</span>${jourSeul&&p.b.notes?`<span class="ty">${esc(p.b.notes)}</span>`:""}</button>`;
+    const s=p.s, c=s.clientId?clientById(s.clientId):null;
+    // en semaine, un rendez-vous court (moins d'une heure) garde juste l'heure et le nom
+    const ty=(!jourSeul&&p.fin-p.deb<60)?"":[acc(s.type)||"", jourSeul?(BRANDS[s.brand]?.name||""):"", jourSeul&&s.place?s.place:""].filter(Boolean).join(" · ");
+    const st=jourSeul&&s.status&&s.status!=="A venir"?`<span class="badge ${SEANCE_STYLE[s.status]||"neutral"} st">${esc(acc(s.status))}</span>`:"";
+    return `<button class="ag-b" data-b="${s.brand}" style="top:${top};height:${haut};${larg}" onclick="event.stopPropagation();ouvrirDepuisAgenda('${s.id}')" title="${esc(hhmmAgenda(p.deb)+" "+(c?c.name:nomDe(s)))}">
+      <span class="h">${jourSeul?hhmmAgenda(p.deb)+" à "+hhmmAgenda(p.fin):hhmmAgenda(p.deb)}</span><span class="nm">${esc(nomDe(s))}</span>${ty?`<span class="ty">${esc(ty)}</span>`:""}${st}</button>`;
+  };
+
+  // l'en-tete : la periode, les fleches, « Aujourd'hui »
+  const pj=parseDate(jours[0]), dj=parseDate(jours[jours.length-1]);
+  const titre=jourSeul
+    ? (JOURS[pj.getDay()]+" "+pj.getDate()+" "+MOIS[pj.getMonth()]+(pj.getFullYear()!==parseDate(auj).getFullYear()?" "+pj.getFullYear():""))
+    : (pj.getMonth()===dj.getMonth()
+        ? pj.getDate()+" au "+dj.getDate()+" "+MOIS[dj.getMonth()]+" "+dj.getFullYear()
+        : pj.getDate()+" "+MOIS_COURT[pj.getMonth()]+" au "+dj.getDate()+" "+MOIS_COURT[dj.getMonth()]+" "+dj.getFullYear());
+  const surAuj=dans(auj);
+  let h=`<div class="cal-tete">
+    <button class="cal-nav" onclick="agendaDecalerGrille(-1)" aria-label="${jourSeul?"Jour précédent":"Semaine précédente"}"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+    <h2>${titre}</h2>
+    ${surAuj?"":`<button class="cal-auj" onclick="agendaGrilleAujourdhui()">Aujourd'hui</button>`}
+    <button class="cal-nav" onclick="agendaDecalerGrille(1)" aria-label="${jourSeul?"Jour suivant":"Semaine suivante"}"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></button>
+  </div>`;
+
+  h+=`<div class="ag${jourSeul?" jour":""}" id="agGrille" style="--n:${jours.length};--nh:${nh}">`;
+  // les jours de la semaine (touchables : ouvrent la journee)
+  h+=`<div class="ag-tete"><span></span>`+jours.map(d=>{ const x=parseDate(d);
+    return `<button class="ag-jt${d===auj?" auj":""}" onclick="agendaVoirJour('${d}')"><span class="js">${JOURS[x.getDay()].slice(0,3)}</span><span class="n">${x.getDate()}</span></button>`; }).join("")+`</div>`;
+  // la bande « journée » : seances sans heure, journees bloquees
+  const sansHeure=d=>actives.filter(s=>s.date===d&&minutesAgenda(s.time)===null);
+  const bloqueJour=d=>blocs[d].some(b=>!b.time);
+  if(jours.some(d=>sansHeure(d).length||bloqueJour(d))){
+    h+=`<div class="ag-tout"><span class="ag-tl">journée</span>`+jours.map(d=>{
+      const items=blocs[d].filter(b=>!b.time).map(b=>`<button class="ag-b blk tout" onclick="event.stopPropagation();openBlockEdit('${b.id}',1)"><span class="nm">Bloqué</span>${jourSeul&&b.notes?`<span class="ty">${esc(b.notes)}</span>`:""}</button>`)
+        .concat(sansHeure(d).map(s=>`<button class="ag-b tout" data-b="${s.brand}" onclick="event.stopPropagation();ouvrirDepuisAgenda('${s.id}')"><span class="nm">${esc(nomDe(s))}</span>${jourSeul&&s.type?`<span class="ty">${esc(acc(s.type))}</span>`:""}</button>`));
+      return `<div class="ag-tc${bloqueJour(d)?" bloque":""}">${items.join("")}</div>`; }).join("")+`</div>`;
+  }
+  // la grille des heures
+  h+=`<div class="ag-corps"><div class="ag-heures">`;
+  for(let k=1;k<nh;k++) h+=`<span style="top:calc(var(--hh) * ${k})">${(h0/60+k)}h</span>`;
+  h+=`</div>`;
+  const maintenant=new Date(), minNow=maintenant.getHours()*60+maintenant.getMinutes();
+  jours.forEach(d=>{
+    const cls=["ag-col"]; if(d===auj) cls.push("auj"); if(bloqueJour(d)) cls.push("bloque");
+    h+=`<div class="${cls.join(" ")}" data-d="${d}">`;
+    poses.filter(p=>p.d===d).forEach(p=>h+=bloc(p));
+    if(d===auj&&minNow>=h0&&minNow<=h1) h+=`<div class="ag-now" style="top:calc(var(--hh) * ${(minNow-h0)/60})"></div>`;
+    h+=`</div>`;
+  });
+  h+=`</div></div>`;
+
+  const nb=actives.length;
+  h+=`<div class="cal-leg">
+    <span><i style="background:var(--baby)"></i>Mybabyshoot</span>
+    <span><i style="background:var(--lumiere)"></i>Maison Lumière</span>
+    <span><i style="background:var(--matt)"></i>Matt la Photo</span>
+    <span><i style="background:repeating-linear-gradient(135deg,var(--surface) 0 3px,var(--ink-4) 3px 5px)"></i>Bloqué</span>
+    <span style="margin-left:auto;color:var(--ink-3)">${nb} séance${nb>1?"s":""} ${jourSeul?"ce jour-là":"cette semaine"}</span>
+  </div>`;
+  if(jourSeul){
+    if(annulees.length){
+      h+=`<div class="grouplab">Annulée${annulees.length>1?"s":""} (créneau libéré)</div>`;
+      annulees.forEach(s=>h+=seanceRow(s,true,`ouvrirDepuisAgenda('${s.id}')`));
+    }
+    h+=`<button class="btn ghost wide sm" style="margin-top:10px" onclick="nouvelleSeanceLe('${agendaJour}')">Ajouter une séance ce jour-là</button>`;
+    h+=`<div class="aide" style="margin:10px 4px 0">Pour bloquer : touche une case (une heure), ou appuie longuement et glisse pour en prendre plusieurs. À la souris : clique et glisse.</div>`;
+  } else {
+    h+=`<div class="aide" style="margin:8px 4px 0">Touche un jour pour le voir en grand. Pour bloquer un créneau : appuie longuement sur une case puis glisse le doigt (à la souris : clique et glisse).</div>`;
+  }
+  box.innerHTML=h;
+  agGrilleInfo={h0,h1,jourSeul};
+  brancherSelectionAgenda();
+
+  // glisser vers la gauche ou la droite : semaine (ou jour) suivante
+  const g=document.getElementById("agGrille");
+  if(g){
+    let x0=null,y0=null;
+    g.addEventListener("touchstart",e=>{ const t=e.touches[0]; x0=t.clientX; y0=t.clientY; },{passive:true});
+    g.addEventListener("touchend",e=>{
+      if(x0===null) return;
+      const t=e.changedTouches[0], dx=t.clientX-x0, dy=t.clientY-y0; x0=null;
+      if(agSel) return;   // une selection en cours ne change pas de semaine
+      if(Math.abs(dx)>60&&Math.abs(dx)>Math.abs(dy)*1.5) agendaDecalerGrille(dx<0?1:-1);
+    },{passive:true});
+  }
+}
+/* ---------- BLOQUER EN GLISSANT SUR L'AGENDA (21/12/2026) ----------
+   Matt : « pouvoir sélectionner plusieurs cases sur une journée pour bloquer
+   un créneau, plutôt que d'appuyer sur plus [...] avec le doigt sur le
+   téléphone ou un clic glissé avec la souris ».
+   - Souris : cliquer et glisser dans une colonne. Un simple clic ouvre la
+     journee (en semaine) ou prend une heure (vue Jour).
+   - Doigt : appui long (un tiers de seconde) puis glisser ; un glissement
+     rapide fait toujours defiler la page ou changer de semaine. En vue Jour,
+     un simple toucher prend une heure.
+   Les cases font une demi-heure. Au lacher, une fenetre propose de bloquer
+   la plage (reglable, avec un motif) et dit ce que ca ferme sur le site, ou
+   d'y poser une seance. Le blocage est une PLAGE (time + timeEnd) : cote
+   serveur, tout creneau du site qui la chevauche est ferme (mbs-lib,
+   blocageCouvre). */
+var agGrilleInfo={h0:480,h1:1200,jourSeul:false};
+var agSel=null;   // {d, col, a, b, doigt} en minutes, cases d'une demi-heure
+function agMinutesA(col,y){
+  const r=col.getBoundingClientRect(), I=agGrilleInfo;
+  let m=I.h0+(y-r.top)/r.height*(I.h1-I.h0);
+  m=Math.floor(m/30)*30;
+  return Math.max(I.h0,Math.min(I.h1-30,m));
+}
+function agSelBornes(){ return agSel?{deb:Math.min(agSel.a,agSel.b),fin:Math.max(agSel.a,agSel.b)+30}:null; }
+function agSelDessiner(){
+  document.querySelectorAll(".ag-sel").forEach(x=>x.remove());
+  if(!agSel||!agSel.col||!agSel.col.isConnected) return;
+  const {deb,fin}=agSelBornes(), h0=agGrilleInfo.h0;
+  const el=document.createElement("div"); el.className="ag-sel";
+  el.style.top=`calc(var(--hh) * ${(deb-h0)/60})`; el.style.height=`calc(var(--hh) * ${(fin-deb)/60})`;
+  el.innerHTML=`<span>${hhmmAgenda(deb)} à ${hhmmAgenda(fin)}</span>`;
+  agSel.col.appendChild(el);
+}
+function agSelNettoyer(){ if(!agSel) return; agSel=null; agSelDessiner(); }
+function agSelFinir(){ const b=agSelBornes(); if(!b) return; agSelDessiner(); openBlocSel(agSel.d,b.deb,b.fin); }
+function brancherSelectionAgenda(){
+  document.querySelectorAll("#agGrille .ag-col").forEach(col=>{
+    const d=col.dataset.d;
+    // la souris : cliquer et glisser
+    col.addEventListener("mousedown",e=>{
+      if(e.button!==0||e.target.closest(".ag-b")) return;
+      e.preventDefault();
+      const m=agMinutesA(col,e.clientY); let bouge=false;
+      agSel={d,col,a:m,b:m};
+      const mv=ev=>{
+        const m2=agMinutesA(col,ev.clientY);
+        if(!bouge&&Math.abs(ev.clientY-e.clientY)<6) return;
+        bouge=true; agSel.b=m2; agSelDessiner();
+      };
+      const up=()=>{
+        document.removeEventListener("mousemove",mv); document.removeEventListener("mouseup",up);
+        if(!agSel) return;
+        if(bouge) agSelFinir();
+        else if(agGrilleInfo.jourSeul){ agSel.b=agSel.a+30; agSelFinir(); }   // un clic : une heure
+        else { agSel=null; agendaVoirJour(d); }
+      };
+      document.addEventListener("mousemove",mv); document.addEventListener("mouseup",up);
+    });
+    // le doigt : appui long, puis glisser
+    let minuteur=null, x0=0, y0=0;
+    col.addEventListener("touchstart",e=>{
+      if(e.touches.length!==1||e.target.closest(".ag-b")) return;
+      const t=e.touches[0]; x0=t.clientX; y0=t.clientY;
+      clearTimeout(minuteur);
+      minuteur=setTimeout(()=>{
+        minuteur=null;
+        const m=agMinutesA(col,y0); agSel={d,col,a:m,b:m,doigt:true}; agSelDessiner();
+        try{ if(navigator.vibrate) navigator.vibrate(12); }catch(er){}
+      },350);
+    },{passive:true});
+    col.addEventListener("touchmove",e=>{
+      const t=e.touches[0];
+      if(agSel&&agSel.doigt&&agSel.col===col){ e.preventDefault(); const m2=agMinutesA(col,t.clientY); if(m2!==agSel.b){ agSel.b=m2; agSelDessiner(); } return; }
+      if(minuteur&&(Math.abs(t.clientX-x0)>8||Math.abs(t.clientY-y0)>8)){ clearTimeout(minuteur); minuteur=null; }
+    },{passive:false});
+    col.addEventListener("touchend",e=>{
+      if(minuteur){   // un simple toucher
+        clearTimeout(minuteur); minuteur=null; e.preventDefault();
+        if(agGrilleInfo.jourSeul){ const m=agMinutesA(col,y0); agSel={d,col,a:m,b:m+30}; agSelFinir(); }
+        else agendaVoirJour(d);
+        return;
+      }
+      if(agSel&&agSel.doigt&&agSel.col===col){ e.preventDefault(); agSel.doigt=false; agSelFinir(); }
+    });
+    col.addEventListener("touchcancel",()=>{ clearTimeout(minuteur); minuteur=null; if(agSel&&agSel.doigt) agSelNettoyer(); });
+    col.addEventListener("contextmenu",e=>{ if(agSel) e.preventDefault(); });
+  });
+}
+/* Les heures proposees dans les fenetres de blocage : de 6 h a minuit, par demi-heure. */
+function optionsHeuresBloc(sel,min=6*60,max=24*60){
+  let o=""; for(let m=min;m<=max;m+=30) o+=`<option value="${m}"${m===sel?" selected":""}>${m===24*60?"minuit":hhmmAgenda(m)}</option>`; return o;
+}
+/* Ce que la plage ferme sur le site, et les seances deja posees dessus. */
+function effetBlocageHtml(d,deb,fin,journee,dateFin){
+  const x=parseDate(d);
+  const periode=dateFin&&dateFin>d;
+  let h;
+  if(journee) h=`Sur le site, <b>plus aucune réservation</b> ${periode?"pendant toute la période":"ce jour-là"}.`;
+  else {
+    const touches=creneauxSiteTouches(deb,fin);
+    h=touches.length
+      ? `Sur le site, ${periode?"chaque jour de la période":"ce jour-là"}, <b>plus de réservation à ${touches.map(t=>hhmmAgenda(minutesAgenda(t))).join(" ni à ")}</b>${touches.length<MBS_SLOTS.length?" ; "+MBS_SLOTS.filter(t=>touches.indexOf(t)<0).map(t=>hhmmAgenda(minutesAgenda(t))).join(" et ")+" reste"+(MBS_SLOTS.length-touches.length>1?"nt":"")+" ouvert"+(MBS_SLOTS.length-touches.length>1?"s":""):""}.`
+      : `Aucun créneau du site n'est touché (${MBS_SLOTS.map(t=>hhmmAgenda(minutesAgenda(t))).join(", ")} restent ouverts) : ce blocage te sert de repère dans l'agenda.`;
+    if(!periode&&x.getDay()===0) h+=` Le site n'ouvre le dimanche qu'en décembre.`;
+  }
+  // une seance deja posee sur la plage : on le dit, le blocage ne l'annule pas
+  const jours=periode?(()=>{ const l=[]; for(let j=d;j<=dateFin;j=addDays(j,1)) l.push(j); return l; })():[d];
+  const deja=DB.seances.filter(s=>s&&s.type!=="Indispo"&&s.status!=="Annulee"&&jours.indexOf(s.date)>=0&&(()=>{
+    if(journee) return true;
+    const m=minutesAgenda(s.time); if(m===null) return true;
+    return m<fin&&deb<m+dureeAgenda(s);
+  })());
+  if(deja.length) h+=`<span class="att">Attention : ${deja.map(s=>{ const c=s.clientId?clientById(s.clientId):null;
+    return esc((c?c.name:(acc(s.type)||"une séance"))+(s.time?" à "+s.time.replace(":","h"):"")); }).join(", ")} ${deja.length>1?"ont":"a"} déjà une séance sur ce temps-là. Le blocage ne l'annule pas.</span>`;
+  return h;
+}
+function openBlocSel(d,deb,fin){
+  const x=parseDate(d);
+  openModal(`<h2>Bloquer un créneau</h2>
+    <p class="hint" style="margin:-2px 0 12px">${JOURS[x.getDay()]} ${x.getDate()} ${MOIS[x.getMonth()]} ${x.getFullYear()}</p>
+    <label style="display:flex;align-items:center;gap:9px;margin:0 0 12px;font-size:14px;cursor:pointer"><input type="checkbox" id="bsJour" style="width:auto;margin:0" onchange="majBlocSel('${d}')"> Toute la journée</label>
+    <div id="bsHeures" style="display:flex;gap:10px">
+      <div class="field" style="flex:1"><label>De</label><select id="bsDe" onchange="majBlocSel('${d}','de')">${optionsHeuresBloc(deb,6*60,23*60+30)}</select></div>
+      <div class="field" style="flex:1"><label>À</label><select id="bsA" onchange="majBlocSel('${d}','a')">${optionsHeuresBloc(fin,6*60+30,24*60)}</select></div>
+    </div>
+    <div class="field"><label>Motif (facultatif)</label><input id="bsMotif" placeholder="Rendez-vous perso, mariage, vacances..."></div>
+    <div class="ag-effet" id="bsEffet"></div>
+    <button class="btn wide" onclick="saveBlocSel('${d}')">Bloquer ce créneau</button>
+    <button class="btn ghost wide" style="margin-top:9px" onclick="seanceSurSel('${d}')">Ajouter une séance à la place</button>`);
+  majBlocSel(d);
+}
+function majBlocSel(d,quoi){
+  const jr=document.getElementById("bsJour"), de=document.getElementById("bsDe"), a=document.getElementById("bsA");
+  if(!de||!a) return;
+  let deb=Number(de.value), fin=Number(a.value);
+  if(fin<=deb){ if(quoi==="a"){ deb=Math.max(6*60,fin-30); de.value=String(deb); } else { fin=Math.min(24*60,deb+30); a.value=String(fin); } }
+  document.getElementById("bsHeures").style.display=jr.checked?"none":"flex";
+  document.getElementById("bsEffet").innerHTML=effetBlocageHtml(d,deb,fin,jr.checked,"");
+  if(agSel&&agSel.d===d&&!jr.checked){ agSel.a=deb; agSel.b=fin-30; agSelDessiner(); }
+}
+function saveBlocSel(d){
+  const jr=document.getElementById("bsJour").checked;
+  const deb=Number(document.getElementById("bsDe").value), fin=Number(document.getElementById("bsA").value);
+  if(!jr&&!(fin>deb)){ toast("L'heure de fin doit venir après le début"); return; }
+  const hm=m=>String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0");
+  const data={ id:uid(), createdAt:Date.now(), brand:"mybabyshoot", type:"Indispo", date:d, dateEnd:"",
+    time:jr?"":hm(deb), timeEnd:jr?"":(fin>=24*60?"23:59":hm(fin)), status:"A venir",
+    notes:document.getElementById("bsMotif").value.trim(), place:"" };
+  DB.seances.push(data);
+  saveDB(); agSel=null; closeModal(); renderAgenda();
+  toast(jr?"Journée bloquée":"Créneau bloqué : "+hhmmAgenda(deb)+" à "+hhmmAgenda(fin));
+}
+function seanceSurSel(d){
+  const deb=Number(document.getElementById("bsDe").value);
+  agSel=null; closeModal();
+  setTimeout(()=>{
+    nouvelleSeanceLe(d);
+    const t=document.getElementById("sTime");
+    if(t){ t.value=String(Math.floor(deb/60)).padStart(2,"0")+":"+String(deb%60).padStart(2,"0"); ["input","change"].forEach(ev=>t.dispatchEvent(new Event(ev,{bubbles:true}))); }
+  },60);
+}
+
 /* Toucher une seance de l'agenda ouvre la fiche de la cliente : c'est la
    que tout se trouve (seances, paiements, galerie). Sans cliente, la
    seance elle-meme. */
@@ -8661,12 +9048,27 @@ function majLienResa(premier){
    Un blocage est une seance brand "mybabyshoot" type "Indispo",
    pris en compte par la reservation en ligne (mbs-availability).
    ============================================================ */
+/* Les blocages par PLAGE (time + timeEnd, 21/12/2026) : MEME REGLE que
+   blocageCouvre dans netlify/mbs-lib.mjs. Face a une plage, un creneau du
+   site compte pour la seance la plus longue (2 h 30, DUREE_CRENEAU_PLAGE). */
+const DUREE_CRENEAU_PLAGE=150;
+function plageBlocageCrm(b){
+  const d=minutesAgenda(b&&b.time), f=minutesAgenda(b&&b.timeEnd);
+  return d!==null&&f!==null&&f>d?{deb:d,fin:f}:null;
+}
+function blocageCouvreCrm(b,time){
+  if(!b.time) return true;
+  const p=plageBlocageCrm(b); if(!p) return b.time===time;
+  const t=minutesAgenda(time); return t===null?true:(t<p.fin&&p.deb<t+DUREE_CRENEAU_PLAGE);
+}
+function creneauxSiteTouches(deb,fin){ return MBS_SLOTS.filter(t=>{ const m=minutesAgenda(t); return m<fin&&deb<m+DUREE_CRENEAU_PLAGE; }); }
 function mbsBlocks(){
   return DB.seances.filter(s=>s.brand==="mybabyshoot"&&s.type==="Indispo"&&s.status!=="Annulee")
     .sort((a,b)=>(a.date||"").localeCompare(b.date||""));
 }
 function blockLabel(s){
-  const slot=s.time?("à "+s.time.replace(":","h")):"toute la journée";
+  const pl=plageBlocageCrm(s);
+  const slot=pl?("de "+hhmmAgenda(pl.deb)+" à "+hhmmAgenda(pl.fin)):s.time?("à "+s.time.replace(":","h")):"toute la journée";
   const per=(s.dateEnd&&s.dateEnd!==s.date)?(" au "+fmtDate(s.dateEnd)):"";
   return fmtDate(s.date)+per+" · "+slot;
 }
@@ -8689,35 +9091,68 @@ function openBlocksList(){
   }
   openModal(h);
 }
-function openBlockEdit(id){
+/* La fenetre d'un blocage (21/12/2026) : toute la journee, ou une plage
+   « de... à... » par demi-heure (avant : une des trois heures du site), sur
+   un jour ou une periode. Elle dit ce que ca ferme sur le site. Un ancien
+   blocage d'une seule heure s'ouvre comme une plage de 2 h. Ouverte depuis
+   l'agenda (depuisAgenda), elle y ramene. */
+var blkDepuisAgenda=false;
+function openBlockEdit(id,depuisAgenda){
+  blkDepuisAgenda=!!depuisAgenda;
   const s=id?DB.seances.find(x=>x.id===id):null;
-  const slots=[""].concat(MBS_SLOTS);
-  let h=`<h2>${s?"Modifier le blocage":"Bloquer une date"}</h2>
-    <div class="field"><label>Date (ou début de période)</label><input id="blkDate" type="date" value="${s?s.date:todayStr()}"></div>
-    <div class="field"><label>Jusqu'au (optionnel, pour une période / des vacances)</label><input id="blkEnd" type="date" value="${s&&s.dateEnd?s.dateEnd:""}"></div>
-    <div class="field"><label>Créneau</label><select id="blkSlot">${slots.map(t=>`<option value="${t}" ${s&&(s.time||"")===t?"selected":""}>${t?t.replace(":","h"):"Toute la journée"}</option>`).join("")}</select></div>
-    <div class="field"><label>Motif (optionnel)</label><input id="blkNote" value="${s?esc(s.notes||""):""}" placeholder="Mariage, vacances..."></div>
-    <button class="btn wide" onclick="saveBlock('${id||""}')">${s?"Enregistrer":"Bloquer ce créneau"}</button>`;
+  const pl=s?plageBlocageCrm(s):null;
+  const deb=pl?pl.deb:(s&&s.time?minutesAgenda(s.time):10*60);
+  const fin=pl?pl.fin:Math.min(24*60,deb+120);
+  const journee=s?!s.time:false;
+  let h=`<h2>${s?"Modifier le blocage":"Bloquer une date ou un créneau"}</h2>
+    <div class="field"><label>Date (ou début de période)</label><input id="blkDate" type="date" value="${s?s.date:todayStr()}" onchange="majBlockEdit()"></div>
+    <div class="field"><label>Jusqu'au (facultatif, pour une période ou des vacances)</label><input id="blkEnd" type="date" value="${s&&s.dateEnd?s.dateEnd:""}" onchange="majBlockEdit()"></div>
+    <label style="display:flex;align-items:center;gap:9px;margin:0 0 12px;font-size:14px;cursor:pointer"><input type="checkbox" id="blkJour" style="width:auto;margin:0" onchange="majBlockEdit()"${journee?" checked":""}> Toute la journée</label>
+    <div id="blkHeures" style="display:flex;gap:10px">
+      <div class="field" style="flex:1"><label>De</label><select id="blkDe" onchange="majBlockEdit('de')">${optionsHeuresBloc(deb,6*60,23*60+30)}</select></div>
+      <div class="field" style="flex:1"><label>À</label><select id="blkA" onchange="majBlockEdit('a')">${optionsHeuresBloc(fin,6*60+30,24*60)}</select></div>
+    </div>
+    <div class="field"><label>Motif (facultatif)</label><input id="blkNote" value="${s?esc(s.notes||""):""}" placeholder="Mariage, vacances..."></div>
+    <div class="ag-effet" id="blkEffet"></div>
+    <button class="btn wide" onclick="saveBlock('${id||""}')">${s?"Enregistrer":"Bloquer"}</button>`;
   if(s) h+=`<button class="btn danger wide" style="margin-top:9px" onclick="deleteBlock('${id}')">Retirer ce blocage</button>`;
   openModal(h);
+  majBlockEdit();
+}
+function majBlockEdit(quoi){
+  const de=document.getElementById("blkDe"), a=document.getElementById("blkA"), jr=document.getElementById("blkJour");
+  if(!de||!a||!jr) return;
+  let deb=Number(de.value), fin=Number(a.value);
+  if(fin<=deb){ if(quoi==="a"){ deb=Math.max(6*60,fin-30); de.value=String(deb); } else { fin=Math.min(24*60,deb+30); a.value=String(fin); } }
+  document.getElementById("blkHeures").style.display=jr.checked?"none":"flex";
+  const d=document.getElementById("blkDate").value, e=document.getElementById("blkEnd").value;
+  document.getElementById("blkEffet").innerHTML=d?effetBlocageHtml(d,deb,fin,jr.checked,e):"";
 }
 function saveBlock(id){
   const s=id?DB.seances.find(x=>x.id===id):null;
   let date=document.getElementById("blkDate").value;
   let end=document.getElementById("blkEnd").value;
-  const time=document.getElementById("blkSlot").value;
+  const jr=document.getElementById("blkJour").checked;
+  const deb=Number(document.getElementById("blkDe").value), fin=Number(document.getElementById("blkA").value);
   const notes=document.getElementById("blkNote").value.trim();
   if(!date){ toast("Choisis une date"); return; }
+  if(!jr&&!(fin>deb)){ toast("L'heure de fin doit venir après le début"); return; }
   if(end&&end<date){ const t=date; date=end; end=t; }
-  const data={ brand:"mybabyshoot", type:"Indispo", date, dateEnd:(end&&end!==date)?end:"", time:time||"", status:"A venir", notes, place:"" };
+  const hm=m=>String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0");
+  const data={ brand:"mybabyshoot", type:"Indispo", date, dateEnd:(end&&end!==date)?end:"",
+    time:jr?"":hm(deb), timeEnd:jr?"":(fin>=24*60?"23:59":hm(fin)), status:"A venir", notes, place:"" };
   if(s){ Object.assign(s,data); } else { data.id=uid(); data.createdAt=Date.now(); DB.seances.push(data); }
-  saveDB(); closeModal(); openBlocksList(); toast(s?"Blocage mis à jour":"Créneau bloqué");
+  saveDB(); closeModal();
+  if(blkDepuisAgenda) renderAgenda(); else openBlocksList();
+  toast(s?"Blocage mis à jour":"Créneau bloqué");
 }
 function deleteBlock(id){
   const s=DB.seances.find(x=>x.id===id); if(!s) return;
   DB.deleted=(DB.deleted||[]).concat([id]);
   DB.seances=DB.seances.filter(x=>x.id!==id);
-  saveDB(); closeModal(); openBlocksList(); toast("Blocage retiré");
+  saveDB(); closeModal();
+  if(blkDepuisAgenda) renderAgenda(); else openBlocksList();
+  toast("Blocage retiré");
 }
 
 /* ============================================================
