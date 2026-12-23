@@ -14,6 +14,8 @@
 //   POST {action:"quota", g, quota}                : le total de retouches comprises
 //   POST {action:"transfert", g, lien, seance}     : remplacer le lien "tout telecharger"
 //   POST {action:"retouches", g, lien, prevenir, tour} : le lien des photos retouchees
+//   POST {action:"retouchees", g, items:[{id, t, v, r}]} : les apercus des photos RETOUCHEES, montres a la
+//        cliente une fois les retouches envoyees (tableaux au mur, tirages)
 //   POST {action:"couverture", g, id, seance}      : la photo de bienvenue (d'une seance)
 //   POST {action:"supprimer", g}
 //   GET  ?lightroom=1                              : le module Lightroom est-il relie ?
@@ -27,7 +29,8 @@
 import { galerieStore, creerGalerie, lireGalerie, enregistrer, supprimerGalerie, lienValide, ligneIndex,
          normaliserJeton, idPhotoValide, ajouterSeance, nouveauChoix, quotaSaisi, comprisesDe,
          ajouterPhotos, seanceDAjout, dernierNumero, nomDePhoto, PHOTOS_MAX_GALERIE,
-         POIDS_MAX_VIGNETTE, POIDS_MAX_APERCU, IMAGES_PAR_ENVOI, produitsPropres } from "../mbs-galeries.mjs";
+         POIDS_MAX_VIGNETTE, POIDS_MAX_APERCU, IMAGES_PAR_ENVOI, produitsPropres,
+         poserCode, blocCodeMail } from "../mbs-galeries.mjs";
 import { crmStore, loadData } from "../mbs-lib.mjs";
 import { inclusPropre } from "../mbs-panier.mjs";
 import { sendMail } from "../mbs-mail.mjs";
@@ -66,7 +69,11 @@ const esc = (s) => String(s == null ? "" : s)
    Meme principe que le mail final (crm-mail-final.js) : le texte est ecrit
    par Matt dans le CRM, modifiable a chaque envoi. Tout ce qu'il tape est
    echappe ; seuls trois reperes, seuls sur leur ligne, deviennent des
-   boutons. Le lien d'avis vient des Reglages du CRM (avisMybabyshoot). */
+   boutons. Le lien d'avis vient des Reglages du CRM (avisMybabyshoot).
+   parGalerie (Mybabyshoot, Matt, 23/12/2026) : le bouton des retouches ouvre
+   SA GALERIE, plus le transfert. Elle y telecharge ses photos (carte « Vos
+   photos retouchées sont prêtes », tout en haut), les voit au mur, et peut
+   commander des tirages. Matt la Photo, sans tirages, garde le lien direct. */
 const AVIS_MBS_DEFAUT = "https://g.page/r/CTGWLnQvUCwtEBM/review";   // le meme que crm-mail-final.js
 const boutonMail = (href, texte, fond) =>
   '<p style="margin:24px 0"><a href="' + esc(href) + '" style="background:' + fond +
@@ -75,8 +82,9 @@ const boutonMail = (href, texte, fond) =>
 function htmlRetouches(texte, ctx) {
   const c = ctx.couleurs;
   const jetons = {
-    "[bouton retouches]": boutonMail(ctx.retouches, "Télécharger mes photos retouchées", c.retouches),
-    "[bouton galerie]": boutonMail(ctx.galerie, "Revoir ma galerie", c.galerie),
+    "[bouton retouches]": ctx.parGalerie ? boutonMail(ctx.galerie, "Voir mes photos retouchées", c.retouches) + (ctx.blocCode || "")
+      : boutonMail(ctx.retouches, "Télécharger mes photos retouchées", c.retouches),
+    "[bouton galerie]": boutonMail(ctx.galerie, "Revoir ma galerie", c.galerie) + (ctx.parGalerie ? "" : ctx.blocCode || ""),
     "[bouton avis]": ctx.avis ? boutonMail(ctx.avis, "Laisser un avis", c.avis) : "",
   };
   const blocs = String(texte || "").replace(/\r\n/g, "\n").split(/\n[ \t]*\n/).map(b => b.trim()).filter(Boolean);
@@ -135,7 +143,10 @@ export default async (request) => {
     const g = await lireGalerie(store, normaliserJeton(url.searchParams.get("g")));
     if (!g) return json({ ok: false, error: "introuvable" }, 404);
     const etatLr = await lireEtat(store);
-    return json({ ok: true, galerie: g, adresse: adresseGalerie(g.jeton, g.marque), lightroom: { module: !!etatLr.hash } });
+    /* Une galerie d'avant le code « Ma galerie » le recoit a sa premiere
+       ouverture ici : Matt peut le donner a une cliente deja en cours. */
+    if (g.statut !== "preparation") { try { if (await poserCode(store, g)) await enregistrer(store, g); } catch (e) {} }
+    return json({ ok: true, code: g.code || "", galerie: g, adresse: adresseGalerie(g.jeton, g.marque), lightroom: { module: !!etatLr.hash } });
   }
   if (request.method !== "POST") return json({ ok: false, error: "methode" }, 405);
 
@@ -290,8 +301,9 @@ export default async (request) => {
     const nouvelles = (g.seances || []).filter(x => !x.prete);
     nouvelles.forEach(x => { x.prete = true; x.at = now; });
     const range = etaitEnLigne && nouvelles.length ? nouveauChoix(g) : false;
+    try { await poserCode(store, g); } catch (e) {}
     await enregistrer(store, g);
-    return json({ ok: true, adresse: adresseGalerie(g.jeton, g.marque), seances: nouvelles.map(x => x.cle), range });
+    return json({ ok: true, adresse: adresseGalerie(g.jeton, g.marque), code: g.code || "", seances: nouvelles.map(x => x.cle), range });
   }
 
   /* ---------- le total de retouches comprises ----------
@@ -344,6 +356,31 @@ export default async (request) => {
   }
 
   /* ---------- les retouches ---------- */
+  /* ---------- les photos retouchees, en apercu (23/12/2026) ----------
+     Jusqu'ici, la galerie gardait les photos d'AVANT retouche : les
+     retouches ne passaient que par le lien de telechargement. Matt depose
+     maintenant leurs apercus (memes tailles, memes plafonds), pour qu'elle
+     les voie dans sa galerie, au mur, et en commande des tirages. Elles
+     restent invisibles tant qu'aucune retouche n'est envoyee (vuePublique).
+     Redonner une photo remplace son apercu. */
+  if (corps.action === "retouchees") {
+    const items = Array.isArray(corps.items) ? corps.items.slice(0, IMAGES_PAR_ENVOI) : [];
+    const connues = new Set(g.photos.map(p => p.id)), refusees = [];
+    g.retouchees = g.retouchees || {};
+    const now = Date.now();
+    for (const it of items) {
+      const id = String((it && it.id) || "");
+      const t = image(it && it.t, POIDS_MAX_VIGNETTE), v = image(it && it.v, POIDS_MAX_APERCU);
+      if (!idPhotoValide(id) || !connues.has(id) || !t || !v) { refusees.push(id); continue; }
+      await store.set("tr-" + g.jeton + "-" + id, t);
+      await store.set("vr-" + g.jeton + "-" + id, v);
+      const r = Number(it.r);
+      g.retouchees[id] = { r: r > 0.2 && r < 5 ? Math.round(r * 1000) / 1000 : 0, at: now };
+    }
+    await enregistrer(store, g);
+    return json({ ok: true, retouchees: g.retouchees, refusees });
+  }
+
   if (corps.action === "retouches") {
     const l = lienValide(corps.lien);
     if (!l) return json({ ok: false, error: "lien" }, 400);
@@ -359,8 +396,11 @@ export default async (request) => {
       g.statut = "retouchee";
       g.retouchesAt = Date.now();
     }
+    try { await poserCode(store, g); } catch (e) {}
     await enregistrer(store, g);
     let envoye = false;
+    /* tu : Matt tutoie cette cliente (choix du CRM, 23/12/2026). */
+    const tu = corps.tu === true, sujet = (tu ? "Tes" : "Vos") + " photos retouchées sont prêtes";
     if (corps.prevenir && g.email && String(corps.texte || "").trim()) {
       /* Le lien d'avis de la marque (Reglages du CRM). Mybabyshoot a un lien
          Google par defaut ; Matt la Photo n'en a pas : sans reglage, le
@@ -368,22 +408,24 @@ export default async (request) => {
       const m = marqueDe(g.marque);
       let avis = m.cle === "mybabyshoot" ? AVIS_MBS_DEFAUT : "";
       try { const data = await loadData(crmStore()); avis = lienValide((data.reglages || {})[m.reglageAvis]) || avis; } catch (e) {}
-      const html = htmlRetouches(corps.texte, { retouches: l, galerie: adresseGalerie(g.jeton, g.marque), avis, couleurs: m.couleurs });
-      try { envoye = await sendMail({ to: g.email, subject: "Vos photos retouchées sont prêtes", html, marque: g.marque }); }
+      const html = htmlRetouches(corps.texte, { retouches: l, galerie: adresseGalerie(g.jeton, g.marque), avis, couleurs: m.couleurs, parGalerie: m.cle === "mybabyshoot",
+        blocCode: m.cle === "mybabyshoot" ? blocCodeMail(g, m.site(), m.couleurs.principal, tu) : "" });
+      try { envoye = await sendMail({ to: g.email, subject: sujet, html, marque: g.marque }); }
       catch (e) { envoye = false; }
     } else if (corps.prevenir && g.email) {
       /* Un CRM pas encore mis a jour n'envoie pas de texte : l'ancien mail. */
+      const parGalerie = marqueDe(g.marque).cle === "mybabyshoot";
       const html =
         "<p>Bonjour " + esc(g.prenom) + " !</p>" +
         "<p>Vos photos retouchées sont prêtes.</p>" +
-        '<p style="margin:24px 0"><a href="' + esc(l) + '" style="background:#5E4430;color:#FFFFFF;' +
+        '<p style="margin:24px 0"><a href="' + esc(parGalerie ? adresseGalerie(g.jeton, g.marque) : l) + '" style="background:#5E4430;color:#FFFFFF;' +
         'padding:14px 28px;border-radius:999px;text-decoration:none;display:inline-block;font-weight:bold">' +
-        "Télécharger mes photos retouchées</a></p>" +
+        (parGalerie ? "Voir mes photos retouchées" : "Télécharger mes photos retouchées") + "</a></p>" +
         "<p>Vous les retrouvez aussi dans votre galerie, avec toutes les autres :<br>" +
         '<a href="' + esc(adresseGalerie(g.jeton, g.marque)) + '">' + esc(adresseGalerie(g.jeton, g.marque)) + "</a></p>" +
         "<p>Le lien de téléchargement a une durée limitée : pensez à enregistrer vos photos.</p>" +
         "<p>" + esc(marqueDe(g.marque).signature) + (marqueDe(g.marque).tel ? " · " + marqueDe(g.marque).tel : "") + "</p>";
-      try { envoye = await sendMail({ to: g.email, subject: "Vos photos retouchées sont prêtes", html, marque: g.marque }); }
+      try { envoye = await sendMail({ to: g.email, subject: sujet, html, marque: g.marque }); }
       catch (e) { envoye = false; }
     }
     return json({ ok: true, envoye });

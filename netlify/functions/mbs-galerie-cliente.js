@@ -13,7 +13,11 @@
 //   GET  ?g=JETON&v=p001          : l'apercu d'une photo
 //   POST ?g=JETON {action:"coeurs", coeurs, notes}     : garde les coeurs en cours
 //                                                       (et les demandes de retouche)
+//   GET  ?g=JETON&tr=p001 | &vr=p001 : les memes, de la photo RETOUCHEE
+//   POST {action:"code", code}    : le code « Ma galerie » (sans jeton) ; rend le jeton de SA galerie
 //   POST ?g=JETON {action:"valider", coeurs, notes, tirages, adresse, paiement}
+//   POST ?g=JETON {action:"tirages", tirages, adresse, finition, paiement} : des tirages de plus, une fois les
+//        retouches envoyees. Une commande a part : la selection ne bouge pas.
 //
 // LE PRIX EST CALCULE ICI, PAS RECU DU NAVIGATEUR : la page n'envoie que des
 // identifiants de photos et des quantites. Une commande a payer devient un
@@ -21,8 +25,9 @@
 import Stripe from "stripe";
 import { galerieStore, lireGalerie, enregistrer, vuePublique, estExpiree, normaliserJeton, completerFormats,
          idPhotoValide, coeursPropres, notesPropres, photosEnPlus, tiragesParTaille, texteSelection, autresEnvois,
-         quotaRestant, nomFormuleDe, PHOTOS_MAX_GALERIE, monteesPossibles, photosPropres, produitsPropres } from "../mbs-galeries.mjs";
-import { calculerPanier, lignesAutresEnvois, grillePublique, TAILLES, PHOTOS_MAX, TIRAGES_MAX, finitionPropre, inclusPropre,
+         quotaRestant, nomFormuleDe, PHOTOS_MAX_GALERIE, monteesPossibles, photosPropres, produitsPropres,
+         tiragesApresOuverts, inclusRestants, texteCommande, COMMANDES_MAX, galerieDuCode } from "../mbs-galeries.mjs";
+import { calculerPanier, lignesAutresEnvois, grillePublique, TAILLES, PHOTOS_MAX, TIRAGES_MAX, finitionPropre,
          lignesProduits, COFFRET, ALBUM_GALERIE, PRODUITS_EN_VENTE } from "../mbs-panier.mjs";
 import { lienStore, creerLien, memoriserPanier, LIEN_MIN, LIEN_MAX, LIEN_SEUIL_3X } from "../mbs-liens.mjs";
 import { ouvrirSessionPanier } from "../mbs-paiement-panier.mjs";
@@ -56,15 +61,39 @@ export default async (request) => {
      operations. Une galerie expiree a de toute facon ete effacee. Cache
      navigateur d'une semaine, prive : une cliente qui revient ne
      retelecharge rien, et aucun cache partage ne garde ses photos. */
-  const t = url.searchParams.get("t"), v = url.searchParams.get("v");
-  if (request.method === "GET" && (t || v)) {
-    const id = t || v;
+  /* tr et vr : la photo retouchee (23/12/2026). La page ajoute leur
+     version (&n=) : une photo refaite n'est pas masquee par le cache. */
+  const sorte = ["t", "v", "tr", "vr"].find(k => url.searchParams.get(k));
+  if (request.method === "GET" && sorte) {
+    const id = url.searchParams.get(sorte);
     if (jeton.length !== 16 || !idPhotoValide(id)) return new Response("", { status: 404, headers: cors });
     let buf = null;
-    try { buf = await store.get((t ? "t-" : "v-") + jeton + "-" + id, { type: "arrayBuffer" }); } catch (e) {}
+    try { buf = await store.get(sorte + "-" + jeton + "-" + id, { type: "arrayBuffer" }); } catch (e) {}
     if (!buf) return new Response("", { status: 404, headers: cors });
     return new Response(buf, { headers: { ...cors, "Content-Type": "image/jpeg",
       "Cache-Control": "private, max-age=604800, immutable" } });
+  }
+
+  /* ---------- le code « Ma galerie » (23/12/2026) ----------
+     La seule demande sans jeton. Six caracteres se tapent facilement, donc
+     s'essaient aussi : dix codes inconnus par heure et par adresse, comme les
+     autres codes du site. La page suit ensuite le lien habituel. */
+  if (request.method === "POST" && !jeton) {
+    const neutre = url.pathname.startsWith("/galerie-cliente");
+    if (await porteFermee("galerie-code", request, LIMITE_CODES))
+      return json({ ok: false, erreur: "trop", message: neutre ? MESSAGE_TROP_MLP : "Trop d'essais. Réessayez dans une heure, ou appelez-moi au 06 47 76 54 17." }, 429);
+    let demande = {};
+    try { demande = await request.json(); } catch (e) {}
+    if (demande.action !== "code") return json({ ok: false, erreur: "introuvable" }, 404);
+    const gc = await galerieDuCode(store, demande.code);
+    /* Une galerie de l'autre marque est « inconnue » ici. */
+    if (!gc || (gc.marque || "mybabyshoot") !== (neutre ? "matt-la-photo" : "mybabyshoot")) {
+      await noterEchec("galerie-code", request, LIMITE_CODES);
+      return json({ ok: false, erreur: "inconnu" }, 404);
+    }
+    if (estExpiree(gc)) return json({ ok: false, erreur: "expiree" }, 410);
+    if (gc.statut === "preparation") return json({ ok: false, erreur: "preparation" }, 409);
+    return json({ ok: true, jeton: gc.jeton });
   }
 
   /* ---------- la galerie ---------- */
@@ -151,6 +180,8 @@ export default async (request) => {
     }
   }
 
+  if (corps.action === "tirages") return commanderTirages(store, g, corps);
+
   if (corps.action !== "valider") return json({ ok: false, erreur: "action" }, 400);
   if (verrouillee) return json({ ok: false, erreur: "validee" }, 409);
 
@@ -212,22 +243,7 @@ export default async (request) => {
   /* Les tirages DEJA REGLES a la reservation (18/12/2026) : ils sont
      deduits, taille par taille, de ce qu'elle commande ; seul le reste se
      paie. Leur envoi aussi a deja ete paye : pas de second port. */
-  const inclus = inclusPropre(g.tiragesInclus);
-  const aInclus = Object.keys(inclus).length > 0;
-  const payants = {}, compris = {};
-  let nbCompris = 0;
-  Object.entries(tir.totaux).forEach(([cle, n]) => {
-    const c = Math.min(n, inclus[cle] || 0);
-    compris[cle] = c; nbCompris += c;
-    if (n - c > 0) payants[cle] = n - c;
-  });
-  const aPayer = Object.keys(payants).length > 0;
-  /* Les numeros, pour Matt et la facture : toutes les photos de la taille,
-     avec la part deja reglee. */
-  const numeros = {};
-  Object.entries(tir.numeros).forEach(([cle, t]) => {
-    numeros[cle] = t + (compris[cle] ? " (dont " + compris[cle] + " déjà réglé" + (compris[cle] > 1 ? "s" : "") + ")" : "");
-  });
+  const { inclus, aInclus, payants, compris, nbCompris, aPayer, numeros } = partsTirages(g, tir);
   /* Ce qui reste regle mais sans photo : Matt devra le lui demander. */
   const sansPhoto = TAILLES.filter(t => (inclus[t.cle] || 0) > (compris[t.cle] || 0))
     .map(t => { const n = inclus[t.cle] - (compris[t.cle] || 0); return n + " tirage" + (n > 1 ? "s" : "") + " " + t.nom + " déjà réglé" + (n > 1 ? "s" : ""); });
@@ -244,13 +260,8 @@ export default async (request) => {
      indispensable pour les poster. */
   let adresseSienne = panierSien.adresse;
   if ((aSonPapier || aProduit) && !adresseSienne) {
-    const a = (corps.adresse && typeof corps.adresse === "object") ? corps.adresse : {};
-    const p = (s, n) => String(s == null ? "" : s).replace(/\s+/g, " ").trim().slice(0, n);
-    adresseSienne = { nom: p(a.nom, 80), ligne1: p(a.ligne1, 120), ligne2: p(a.ligne2, 120), cp: p(a.cp, 12), ville: p(a.ville, 80) };
-    const manque = [];
-    if (!adresseSienne.nom) manque.push("Indiquez le nom inscrit sur la boîte aux lettres.");
-    if (!adresseSienne.ligne1) manque.push("Indiquez l'adresse postale.");
-    if (!adresseSienne.cp || !adresseSienne.ville) manque.push("Indiquez le code postal et la ville.");
+    const { adresse, manque } = lireAdresse(corps.adresse);
+    adresseSienne = adresse;
     if (manque.length) return json({ ok: false, erreur: "incomplet", messages: manque }, 400);
   }
   /* Les autres envois s'ajoutent en lignes du meme panier : un seul
@@ -268,22 +279,14 @@ export default async (request) => {
     return json({ ok: false, erreur: "trop_haut", messages: ["Ce total dépasse ce qui peut être réglé en ligne. " + (marqueDe(g.marque).tel ? "Appelez Matteo au 06 47 76 54 17." : "Écrivez-moi à mattlaphototiktok@gmail.com.")] }, 400);
 
   const now = Date.now();
-  const tiragesTexte = Object.entries(numeros)
-    .map(([cle, n]) => ((TAILLES.find(x => x.cle === cle) || {}).nom || cle) + " : " + n).join("\n");
+  const tiragesTexte = texteTirages(numeros);
   const adr = adresseSienne;
-  const adresseTexte = adr
-    ? [adr.nom, adr.ligne1, adr.ligne2, [adr.cp, adr.ville].filter(Boolean).join(" ")].filter(Boolean).join("\n")
-    : "";
+  const adresseTexte = texteAdresse(adr);
 
   /* Une selection en attente de paiement, puis modifiee : le lien d'avant
      ne doit plus etre payable, sinon deux commandes pourraient aboutir. */
   const lstore = lienStore();
-  if (g.selection && g.selection.enAttente && g.selection.lienCode) {
-    try {
-      const ancien = await lstore.get("l-" + g.selection.lienCode, { type: "json" });
-      if (ancien && ancien.statut !== "paye") { ancien.statut = "annule"; await lstore.setJSON("l-" + ancien.code, ancien); }
-    } catch (e) {}
-  }
+  if (g.selection && g.selection.enAttente) await annulerLien(lstore, g.selection.lienCode);
 
   const notes = notesPropres(g, corps.notes !== undefined ? corps.notes : g.notes, coeurs);
   g.coeurs = coeurs; g.notes = notes;
@@ -350,6 +353,130 @@ export default async (request) => {
     return json({ ok: false, erreur: "stripe", message: String((e && e.message) || e) }, 502);
   }
 };
+
+/* La part des tirages deja reglee a la reservation, et celle a payer. */
+function partsTirages(g, tir) {
+  const inclus = inclusRestants(g), payants = {}, compris = {}, numeros = {};
+  let nbCompris = 0;
+  Object.entries(tir.totaux).forEach(([cle, n]) => {
+    const c = Math.min(n, inclus[cle] || 0);
+    compris[cle] = c; nbCompris += c;
+    if (n - c > 0) payants[cle] = n - c;
+  });
+  /* Les numeros, pour Matt et la facture : toutes les photos de la taille,
+     avec la part deja reglee. */
+  Object.entries(tir.numeros).forEach(([cle, t]) => {
+    numeros[cle] = t + (compris[cle] ? " (dont " + compris[cle] + " déjà réglé" + (compris[cle] > 1 ? "s" : "") + ")" : "");
+  });
+  return { inclus, aInclus: Object.keys(inclus).length > 0, payants, compris, nbCompris, aPayer: Object.keys(payants).length > 0, numeros };
+}
+const texteTirages = (numeros) => Object.entries(numeros)
+  .map(([cle, n]) => ((TAILLES.find(x => x.cle === cle) || {}).nom || cle) + " : " + n).join("\n");
+const texteAdresse = (a) => a
+  ? [a.nom, a.ligne1, a.ligne2, [a.cp, a.ville].filter(Boolean).join(" ")].filter(Boolean).join("\n") : "";
+function lireAdresse(brut) {
+  const a = (brut && typeof brut === "object") ? brut : {};
+  const p = (s, n) => String(s == null ? "" : s).replace(/\s+/g, " ").trim().slice(0, n);
+  const adresse = { nom: p(a.nom, 80), ligne1: p(a.ligne1, 120), ligne2: p(a.ligne2, 120), cp: p(a.cp, 12), ville: p(a.ville, 80) };
+  const manque = [];
+  if (!adresse.nom) manque.push("Indiquez le nom inscrit sur la boîte aux lettres.");
+  if (!adresse.ligne1) manque.push("Indiquez l'adresse postale.");
+  if (!adresse.cp || !adresse.ville) manque.push("Indiquez le code postal et la ville.");
+  return { adresse, manque };
+}
+/* Un lien de paiement remplace ne doit plus etre payable. */
+async function annulerLien(lstore, code) {
+  if (!code) return;
+  try {
+    const ancien = await lstore.get("l-" + code, { type: "json" });
+    if (ancien && ancien.statut !== "paye") { ancien.statut = "annule"; await lstore.setJSON("l-" + ancien.code, ancien); }
+  } catch (e) {}
+}
+
+/* ---------- DES TIRAGES APRES LES RETOUCHES (23/12/2026, Matt) ----------
+   Son choix est envoye, ses retouches sont pretes : elle peut encore
+   commander des tirages, autant de fois qu'elle veut. Une commande a part
+   (g.commandes), au meme prix et par le meme chemin de paiement que le
+   reste. Sa selection, elle, reste comme elle l'a validee. */
+async function commanderTirages(store, g, corps) {
+  const m = marqueDe(g.marque);
+  const contact = m.tel ? "appelez-moi au 06 47 76 54 17" : "écrivez-moi à mattlaphototiktok@gmail.com";
+  if (!tiragesApresOuverts(g))
+    return json({ ok: false, erreur: "ferme", messages: ["Vos tirages se commandent ici dès que vos photos retouchées sont prêtes."] }, 409);
+  const tir = tiragesParTaille(g, corps.tirages, TAILLES);
+  if (!tir.detail.length) return json({ ok: false, erreur: "vide", messages: ["Choisissez au moins un tirage."] }, 400);
+  const tropDe = TAILLES.filter(t => (tir.totaux[t.cle] || 0) > TIRAGES_MAX);
+  if (tropDe.length) return json({ ok: false, erreur: "trop_de_tirages", messages: tropDe.map(t =>
+    "Au plus " + TIRAGES_MAX + " tirages en " + t.nom + " par commande. Pour davantage, " + contact + ".") }, 400);
+  if ((g.commandes || []).filter(c => !c.enAttente).length >= COMMANDES_MAX)
+    return json({ ok: false, erreur: "trop", messages: ["Pour une commande de plus, " + contact + "."] }, 400);
+
+  const finition = finitionPropre(corps.finition);
+  const { payants, compris, nbCompris, aPayer, numeros } = partsTirages(g, tir);
+  /* Un tirage deja regle dans cette commande : son envoi l'est aussi. */
+  const panier = calculerPanier({ formules: [], extras: { photos: false, tirages: aPayer },
+    choix: { tirages: payants, numeros, adresse: corps.adresse, finition, sansEnvoi: nbCompris > 0 } });
+  if (panier.erreurs.length) return json({ ok: false, erreur: "incomplet", messages: panier.erreurs }, 400);
+  const { adresse, manque } = lireAdresse(corps.adresse);
+  if (manque.length) return json({ ok: false, erreur: "incomplet", messages: manque }, 400);
+  if (panier.total > LIEN_MAX)
+    return json({ ok: false, erreur: "trop_haut", messages: ["Ce total dépasse ce qui peut être réglé en ligne : " + contact + "."] }, 400);
+
+  /* Une commande restee en attente de paiement est remplacee par celle-ci. */
+  const lstore = lienStore(), now = Date.now();
+  for (const c of (g.commandes || []).filter(c => c.enAttente)) await annulerLien(lstore, c.lienCode);
+  const tirages = {};
+  tir.detail.forEach(x => { (tirages[x.id] = tirages[x.id] || {})[x.cle] = x.n; });
+  const commande = { at: now, tirages, tiragesTexte: texteTirages(numeros), adresse, adresseTexte: texteAdresse(adresse), finition,
+    dejaRegles: Object.values(compris).reduce((a, n) => a + n, 0), montant: panier.total, enAttente: panier.total > 0, paye: false, lienCode: "" };
+  g.commandes = [...(g.commandes || []).filter(c => !c.enAttente), commande];
+
+  /* Seulement des tirages deja regles : rien a payer, elle part tout de suite. */
+  if (panier.total <= 0) {
+    await enregistrer(store, g);
+    await prevenirTirages(g, commande, now);
+    return json({ ok: true, valide: true, galerie: vuePublique(g) });
+  }
+
+  const secret = m.stripeSecret();
+  if (!secret) return json({ ok: false, erreur: "stripe", messages: ["Le paiement en ligne n'est pas encore disponible : " + contact + ", je vous envoie un lien."] }, 503);
+  const lien = await creerLien(lstore, { clientId: g.clientId, prenom: g.prenom, nom: g.nom, email: g.email,
+    montant: 0, libelle: "Tirages", extras: { photos: false, tirages: true }, now });
+  if (!lien) return json({ ok: false, erreur: "lien" }, 500);
+  lien.galerie = g.jeton; lien.marque = g.marque || "mybabyshoot";
+  /* Le webhook sait ainsi que ce paiement regle une commande de tirages,
+     pas la selection. */
+  lien.tiragesApres = true;
+  await lstore.setJSON("l-" + lien.code, lien);
+  commande.lienCode = lien.code;
+  await enregistrer(store, g);
+
+  try {
+    const site = m.site();
+    const session = await ouvrirSessionPanier(new Stripe(secret), { lien, panier: { ...panier, adresse },
+      troisFois: String(corps.paiement || "") === "3x" && panier.total >= LIEN_SEUIL_3X, site,
+      retourOk: site + "/galerie.html?g=" + g.jeton + "&ok=1", retourAnnule: site + "/galerie.html?g=" + g.jeton });
+    await memoriserPanier(lstore, lien, session.id, { ...panier, adresse });
+    return json({ ok: true, url: session.url });
+  } catch (e) {
+    return json({ ok: false, erreur: "stripe", message: String((e && e.message) || e) }, 502);
+  }
+}
+/* Une commande faite seulement de tirages deja regles : le webhook
+   n'interviendra pas, le rappel de Matt est pose ici. */
+async function prevenirTirages(g, commande, now) {
+  const nom = [g.prenom, g.nom].filter(Boolean).join(" ") || "Une cliente";
+  try {
+    const cstore = crmStore(), data = await loadData(cstore);
+    data.taches = data.taches || [];
+    data.taches.push({ id: uid(), done: false, title: "Tirages à envoyer : " + nom,
+      dueDate: new Date(now).toISOString().slice(0, 10), priority: "Haute", clientId: g.clientId || "",
+      notes: "Déjà réglés à la réservation.\n\n" + texteCommande(commande) + "\n\nLes miniatures et les numéros : CRM > Galeries.", galerie: g.jeton });
+    data.t = now;
+    await cstore.setJSON("data", data);
+  } catch (e) {}
+  try { await notifyAll("Tirages à envoyer · " + nom, "Déjà réglés à la réservation, sur ses photos retouchées.", "/"); } catch (e) {}
+}
 
 /* Une selection sans rien a payer : le webhook n'interviendra jamais, c'est
    donc ici que Matt est prevenu. Un rappel plutot qu'une simple

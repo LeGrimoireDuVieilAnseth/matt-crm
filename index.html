@@ -4353,6 +4353,7 @@ function dessinerGaleries(list){
     const manque=seanceManquanteGal(g);
     if(manque) bouts.push(manque+" à venir");
     if(g.nbCoeurs) bouts.push(g.nbCoeurs+" cœur"+(g.nbCoeurs>1?"s":""));
+    if(g.nbCommandes) bouts.push(g.nbCommandes>1?g.nbCommandes+" commandes de tirages":"tirages commandés");
     if(g.statut!=="preparation") bouts.push(g.vueAt?"vue":"pas encore ouverte");
     /* La date de fin, seulement quand elle approche : sur un telephone la
        ligne est courte. */
@@ -5489,9 +5490,10 @@ function galeriePrete(clientId,adresse,nb,p){
     <div class="card" style="padding:13px 15px;font-size:13px;word-break:break-all;margin-bottom:12px">
       <span style="user-select:all">${esc(adresse)}</span></div>
     <div style="display:flex;gap:8px;margin-bottom:9px">
-      <button class="btn ghost sm" style="flex:1" onclick="copierTexteGal('${esc(adresse)}','Lien copié')">Copier le lien</button>
+      <button class="btn ghost sm" style="flex:1" onclick="copierTexteGal(invitationGal('${esc(adresse)}','${esc(!c||c.brand==="mybabyshoot"?j.code||"":"")}'),'${j.code&&(!c||c.brand==="mybabyshoot")?"Lien et code copiés":"Lien copié"}')">Copier ${j.code&&(!c||c.brand==="mybabyshoot")?"le lien et le code":"le lien"}</button>
       <a class="btn ghost sm" style="flex:1" href="${esc(apercuDeGalerie(adresse))}" target="_blank" rel="noopener">Voir comme elle</a>
     </div>
+    ${j.code?`<div style="margin:-2px 0 12px">${blocCodeGal(j.code,adresse,c&&c.brand)}</div>`:""}
     <div id="finCouv"></div>
     ${blocTransfert}
     ${c&&c.email?boutonsEnvoiGalerie(c)
@@ -5665,16 +5667,19 @@ async function openGalerie(jeton){
     j=await r.json();
   }catch(e){ j=null; }
   if(!j||!j.ok){ openModal(`<h2>Galerie</h2><div class="empty"><div class="t">Introuvable</div><div class="s">Elle a peut-être été supprimée, ou a expiré.</div></div>`); return; }
-  galOuverte={g:j.galerie,adresse:j.adresse,lrModule:!!(j.lightroom&&j.lightroom.module)};
+  galOuverte={g:j.galerie,adresse:j.adresse,code:j.code||"",lrModule:!!(j.lightroom&&j.lightroom.module)};
   dessinerGalerie();
 }
 
-function vignettesGal(g,ids,notes){
+/* ret : montrer la photo retouchee, si Matt l'a deposee. */
+function vignettesGal(g,ids,notes,ret){
+  const img=(id,k)=>ret&&(g.retouchees||{})[id]?GALC_API+"?g="+encodeURIComponent(g.jeton)+"&"+k+"r="+encodeURIComponent(id)+"&n="+g.retouchees[id].at
+    :(k==="t"?vignetteGal:apercuGal)(g.jeton,id);
   const nom=Object.fromEntries(g.photos.map(p=>[p.id,p.nom]));
   return `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:7px;margin:10px 0">`
-    +ids.map(id=>`<a href="${esc(apercuGal(g.jeton,id))}" target="_blank" rel="noopener" style="display:block;position:relative;text-decoration:none;color:inherit">
+    +ids.map(id=>`<a href="${esc(img(id,"v"))}" target="_blank" rel="noopener" style="display:block;position:relative;text-decoration:none;color:inherit">
          ${notes&&notes[id]?`<span title="Demande de retouche" style="position:absolute;top:5px;right:5px;width:24px;height:24px;border-radius:50%;background:var(--surface);display:grid;place-items:center;font-size:13px;box-shadow:0 2px 6px -2px rgba(0,0,0,.35)">✎</span>`:""}
-        <img src="${esc(vignetteGal(g.jeton,id))}" loading="lazy" alt="" style="width:100%;aspect-ratio:1/1;object-fit:cover;border-radius:8px;background:var(--surface-3);display:block">
+        <img src="${esc(img(id,"t"))}" loading="lazy" alt="" style="width:100%;aspect-ratio:1/1;object-fit:cover;border-radius:8px;background:var(--surface-3);display:block">
         <div style="font-size:11.5px;font-weight:600;margin-top:3px;text-align:center;word-break:break-all">${esc(nom[id]||id)}</div></a>`).join("")
     +`</div>`;
 }
@@ -5764,12 +5769,138 @@ function htmlRetouchesGal(g,tour,titre){
   const r=tour===""?g:(g.passees||[])[tour], suf=tour===""?"":"-"+tour;
   return `<div class="grouplab" style="margin-top:18px">${esc(titre)}</div>
     ${r.retouches?`<div style="font-size:13px;color:var(--ok);margin-bottom:8px;line-height:1.5">Envoyées le ${esc(dateGal(r.retouchesAt))}. Le bouton apparaît en haut de sa galerie.</div>`:""}
+    ${blocRetoucheesGal(g,tour)}
     <div class="field" style="margin-bottom:8px"><input id="gdRetouches${suf}" type="url" inputmode="url" autocomplete="off" placeholder="Lien WeTransfer ou SwissTransfer des retouches" value="${esc(r.retouches||"")}"></div>
     ${g.email?`<label style="display:flex;gap:8px;align-items:center;font-size:13.5px;margin:0 0 10px;cursor:pointer">
       <input type="checkbox" id="gdPrevenir${suf}" ${r.retouches?"":"checked"}> Lui envoyer un mail (${esc(g.email)})</label>`:""}
     <button class="btn sm wide" onclick="envoyerRetouchesGal(${tour===""?"''":tour})">${r.retouches?"Remplacer le lien des retouches":"Envoyer les retouches"}</button>`;
 }
 const motsSeancesGal=l=>l.join(" et ");
+
+/* ---------- SES PHOTOS RETOUCHEES, DANS SA GALERIE (23/12/2026) ----------
+   Matt : « que ça continue de proposer des tirages une fois les photos
+   retouchées, parce qu'elles sont plus jolies ». Le lien SwissTransfer
+   porte la pleine qualite ; la galerie, elle, gardait les photos d'AVANT.
+   Matt choisit ici ses retouches : elles sont reconnues a leur numero,
+   allegees dans le navigateur comme les autres (jamais la pleine qualite),
+   et remplacent l'apercu. La cliente les voit dans sa galerie, au mur dans
+   trois pieces, et peut les commander en tirage. Elles restent invisibles
+   tant que les retouches ne sont pas envoyees. */
+let galRet=null;      // { jeton, tour, enCours }
+const idsAttendusGal=(g,tour)=>{ const t=choixGal(g,tour); return (t&&t.coeurs)||[]; };
+function blocRetoucheesGal(g,tour){
+  if(estMattGal(g)) return "";   // la page de Matt la Photo ne les montre pas encore
+  const suf=tour===""?"":"-"+tour, ids=idsAttendusGal(g,tour), en=g.retouchees||{};
+  const la=ids.length?ids.filter(id=>en[id]):Object.keys(en), n=la.length;
+  const manque=ids.filter(id=>!en[id]), nom=Object.fromEntries(g.photos.map(p=>[p.id,p.nom]));
+  return `<div class="card" style="padding:13px 15px;font-size:13.5px;line-height:1.55;margin-bottom:10px">
+      <b style="font-size:14px">Ses photos retouchées, dans sa galerie</b>
+      ${n?`<span class="badge ${manque.length?"warn":"ok"}" style="margin-left:6px">${ids.length?n+" sur "+ids.length:n+" photo"+(n>1?"s":"")}</span>`:""}
+      <div style="color:var(--ink-3);font-size:12.5px;margin:4px 0 9px">${n
+        ?(manque.length?"Il manque : "+esc(manque.slice(0,8).map(id=>nom[id]||id).join(", "))+(manque.length>8?"...":"")+"."
+                       :"Elle les verra retouchées dans sa galerie, et au mur, pour commander des tirages.")
+        :"Choisis tes retouches exportées (JPEG) : elle les verra dans sa galerie, et au mur dans un salon ou une chambre de bébé, pour lui donner envie de les imprimer. Seuls des aperçus légers partent en ligne."}</div>
+      <input type="file" id="grtFichiers${suf}" multiple accept="image/jpeg,image/png,image/webp" style="display:none" onchange="retoucheesChoisies(this,${tour===""?"''":tour})">
+      <button class="btn ghost sm wide" id="grtGo${suf}" onclick="document.getElementById('grtFichiers${suf}').click()">${n?"Remplacer ou compléter":"Choisir les photos retouchées"}</button>
+      <div id="grtProgres${suf}" style="margin-top:8px"></div></div>`;
+}
+/* Son code « Ma galerie » (23/12/2026) : elle le tape sur mybabyshoot.fr,
+   bouton « Ma galerie », et arrive sur sa galerie. Facile a dicter. */
+const invitationGal=(adresse,code)=>"Votre galerie : "+adresse+(code?"\n\nLe lien l'ouvre directement. Pour y revenir plus tard sans lui : "+adresse.replace(/\/galerie(\.html)?\?.*$/,"").replace(/^https?:\/\/(www\.)?/,"")+", bouton « Ma galerie », code "+code:"");
+function blocCodeGal(code,adresse,marque){
+  if(!code||(marque||"mybabyshoot")!=="mybabyshoot") return "";
+  return `<div class="card" style="padding:12px 15px;margin-top:8px;display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+      <div style="flex:1;min-width:150px"><div style="font-size:12.5px;color:var(--ink-3)">Son code « Ma galerie »</div>
+        <b style="font-size:21px;letter-spacing:.12em;user-select:all">${esc(code)}</b></div>
+      <button class="btn ghost sm" onclick="copierTexteGal('${esc(code)}','Code copié')">Copier</button>
+      <div style="flex-basis:100%;font-size:12.5px;color:var(--ink-3);line-height:1.5">Il sert à revenir plus tard : sur mybabyshoot.fr, elle touche « Ma galerie » et le tape. Le lien, lui, ouvre la galerie sans code. Le mail l'explique tout seul, sous le bouton de la galerie.</div></div>`;
+}
+/* Quel fichier est quelle photo. Une retouche garde le numero de la photo
+   brute, parfois avec un ajout (« MAT09502-Modifier », « MAT09502_1 »,
+   « Lea - MAT09502 ») : on prend le numero le plus long qui s'y trouve en
+   entier. Une photo de ce choix passe avant une autre du meme nom (deux
+   seances) ; pour une meme photo, le nom le plus court gagne (la version
+   sans ajout). */
+function apparierRetouchees(g,tour,noms){
+  const choix=new Set(idsAttendusGal(g,tour)), bas=x=>String(x||"").toLowerCase();
+  const photos=g.photos.map(p=>({id:p.id,n:bas(p.nom)})).filter(p=>p.n)
+    .sort((a,b)=>b.n.length-a.n.length||(choix.has(b.id)?1:0)-(choix.has(a.id)?1:0));
+  const lettre=c=>!!c&&/[a-z0-9]/i.test(c), pris={}, inconnus=[];
+  noms.forEach((nom,i)=>{
+    const f=bas(nomDeFichierGal(nom));
+    const p=photos.find(x=>f===x.n)||photos.find(x=>{ const k=f.indexOf(x.n); return k>=0&&!lettre(f[k-1])&&!lettre(f[k+x.n.length]); });
+    if(!p){ inconnus.push(nomDeFichierGal(nom)); return; }
+    if(!pris[p.id]||f.length<bas(nomDeFichierGal(noms[pris[p.id]])).length) pris[p.id]=i;
+  });
+  return {pris,inconnus};
+}
+async function retoucheesChoisies(input,tour){
+  if(!galOuverte||(galRet&&galRet.enCours)) return;
+  const {g}=galOuverte, suf=tour===""?"":"-"+tour;
+  const {photos}=trierFichiersGal(input.files||[]); input.value="";
+  if(!photos.length){ alert("Aucune photo JPEG dans ce choix."); return; }
+  const {pris,inconnus}=apparierRetouchees(g,tour,photos.map(f=>f.name));
+  const paires=Object.entries(pris).map(([id,i])=>({id,f:photos[i]}));
+  if(!paires.length){ alert("Aucune de ces photos n'est reconnue. Leur nom doit garder le numéro de la photo d'origine (par exemple "+((g.photos[0]||{}).nom||"MAT09502")+")."); return; }
+  const go=document.getElementById("grtGo"+suf), pr=document.getElementById("grtProgres"+suf);
+  const dire=t=>{ const e=document.getElementById("grtProgres"+suf); if(e) e.innerHTML=t; };
+  galRet={jeton:g.jeton,tour,enCours:true}; if(go){ go.disabled=true; go.textContent="Envoi en cours..."; }
+  const quitter=e=>{ e.preventDefault(); e.returnValue=""; }; window.addEventListener("beforeunload",quitter);
+  let faites=0, rates=[], erreur="";
+  try{
+    let paquet=[], poids=0;
+    const vider=async()=>{
+      if(!paquet.length) return;
+      let dernier=null;
+      for(let k=0;k<3;k++){
+        try{
+          const {statut,j}=await appelGal({action:"retouchees",g:g.jeton,items:paquet});
+          if(j&&j.ok){ g.retouchees=j.retouchees; const non=new Set(j.refusees||[]); paquet.forEach(it=>{ if(non.has(it.id)) rates.push(it.id); else faites++; }); paquet=[]; poids=0; return; }
+          dernier=new Error("le serveur a répondu "+statut);
+        }catch(e){ dernier=e; if(e.message==="cle") throw e; }
+        await new Promise(ok=>setTimeout(ok,1500*(k+1)));
+      }
+      throw dernier;
+    };
+    for(const {id,f} of paires){
+      dire(`<div style="font-size:12.5px;color:var(--ink-2)">Photo ${faites+paquet.length+1} sur ${paires.length} : ${esc(nomDeFichierGal(f.name))}</div>`);
+      let a; try{ a=await allegerPhotoGal(f,null); }catch(e){ rates.push(id); continue; }
+      const taille=a.t.length+a.v.length;
+      if(paquet.length&&(paquet.length>=GAL_ENVOI_MAX_PHOTOS||poids+taille>GAL_ENVOI_MAX_OCTETS)) await vider();
+      paquet.push({id,t:a.t,v:a.v,r:a.r}); poids+=taille;
+    }
+    await vider();
+  }catch(e){ erreur=e.message==="cle"?"":e.message; }
+  finally{ galRet=null; window.removeEventListener("beforeunload",quitter); }
+  /* Le lien deja colle ne se perd pas quand la fenetre se redessine. */
+  const champ=document.getElementById("gdRetouches"+suf), lien=champ?champ.value:"";
+  if(galOuverte&&galOuverte.g===g&&document.getElementById("grtProgres"+suf)){
+    dessinerGalerie();
+    const c2=document.getElementById("gdRetouches"+suf); if(c2&&lien) c2.value=lien;
+    const nom=Object.fromEntries(g.photos.map(p=>[p.id,p.nom])), bouts=[];
+    if(erreur) bouts.push(`<span style="color:var(--danger)">Envoi interrompu (${esc(erreur)}). Choisis à nouveau les photos pour finir.</span>`);
+    if(rates.length) bouts.push(`<span style="color:var(--danger)">Illisible${rates.length>1?"s":""} : ${esc(rates.map(id=>nom[id]||id).join(", "))}.</span>`);
+    if(inconnus.length) bouts.push(`Pas dans sa galerie, laissée${inconnus.length>1?"s":""} de côté : ${esc(inconnus.slice(0,6).join(", "))}${inconnus.length>6?"...":""}.`);
+    const e=document.getElementById("grtProgres"+suf);
+    if(e&&bouts.length) e.innerHTML=`<div style="font-size:12.5px;line-height:1.5;color:var(--ink-2)">${bouts.join("<br>")}</div>`;
+    if(e) e.scrollIntoView({block:"center"});
+  }
+  toast(erreur?"Envoi des retouches interrompu":faites+" photo"+(faites>1?"s":"")+" retouchée"+(faites>1?"s":"")+" dans sa galerie");
+}
+/* Les tirages commandes apres les retouches : une commande a part. */
+function commandesGal(g){
+  const l=(g.commandes||[]); if(!l.length) return "";
+  return `<div class="grouplab" style="margin-top:18px">Tirages commandés après les retouches</div>`+l.map(c=>{
+    const papier={satin:"Papier satiné",brillant:"Papier brillant"}[c.finition]||"", ids=Object.keys(c.tirages||{});
+    return `<div class="card" style="margin-top:8px;padding:13px 15px;font-size:13.5px;line-height:1.6">
+      <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap"><b style="font-size:14px">Le ${esc(dateGal(c.at))}</b>
+        ${c.enAttente?`<span class="badge warn">${c.montant} € en attente de paiement</span>`:c.montant?`<span class="badge ok">réglé ${c.montant} €</span>`:`<span class="badge ok">déjà réglé à la réservation</span>`}</div>
+      ${papier?`<span class="badge info">${papier}</span>`:""}
+      <div style="white-space:pre-line;margin-top:4px">${esc(c.tiragesTexte||"")}</div>
+      ${vignettesGal(g,ids,null,true)}
+      ${c.adresseTexte?`<div style="padding-top:9px;border-top:1px solid var(--line);white-space:pre-line"><b>À poster à</b>\n${esc(c.adresseTexte)}</div>`:""}</div>`;
+  }).join("");
+}
 
 function dessinerGalerie(){
   const {g,adresse}=galOuverte;
@@ -5837,7 +5968,7 @@ function dessinerGalerie(){
       <div class="card" style="padding:12px 15px;font-size:13px;word-break:break-all"><span style="user-select:all">${esc(adresse)}</span></div>
       <div style="display:flex;gap:8px;margin-top:8px">
         <button class="btn ghost sm" style="flex:1" onclick="copierTexteGal('${esc(adresse)}','Lien copié')">Copier le lien</button>
-        <a class="btn ghost sm" style="flex:1" href="${esc(apercuDeGalerie(adresse))}" target="_blank" rel="noopener">Voir comme elle</a></div>`;
+        <a class="btn ghost sm" style="flex:1" href="${esc(apercuDeGalerie(adresse))}" target="_blank" rel="noopener">Voir comme elle</a></div>`+blocCodeGal(galOuverte.code,adresse,g.marque);
   }
   /* La seance qui manque (en general la naissance, pas encore faite). */
   if(manque && g.statut!=="preparation" && !pasPretes.length){
@@ -5848,8 +5979,10 @@ function dessinerGalerie(){
       <button class="btn wide" style="margin-top:8px" onclick="openPreparerGalerie('${esc(g.clientId)}',true)">Ajouter les photos de la ${esc(manque)}</button>`;
   }
 
+  /* des tirages commandes sur ses photos retouchees : a preparer, donc en haut */
+  h+=commandesGal(g);
   /* les choix precedents (galerie a deux seances), chacun avec ses retouches */
-  let colis=!!(s&&(s.tiragesTexte||(s.envois||[]).length));
+  let colis=!!(s&&(s.tiragesTexte||(s.envois||[]).length))||(g.commandes||[]).some(c=>!c.enAttente);
   passees.forEach((t,i)=>{
     const qui=motsSeancesGal(t.seances&&t.seances.length?t.seances:seancesDeGal(g,t.coeurs));
     h+=`<div class="grouplab" style="margin-top:16px">${i===0?"Son premier choix":"Son choix n° "+(i+1)}${qui?" · "+esc(qui):""}</div>`+htmlChoixGal(g,t,i)
@@ -6084,6 +6217,12 @@ async function envoyerRetouchesGal(tour){
   const lien=document.getElementById("gdRetouches"+suf).value.trim();
   if(!/^https:\/\//i.test(lien)){ alert("Colle le lien des photos retouchées (il commence par https://)."); return; }
   const ch=document.getElementById("gdPrevenir"+suf), prevenir=!!(ch&&ch.checked);
+  if(galRet&&galRet.enCours){ alert("Ses photos retouchées sont en train de partir dans sa galerie. Attends la fin, puis envoie les retouches."); return; }
+  /* Sans les apercus, sa galerie garderait les photos d'avant : on le
+     rappelle une fois, sans bloquer. */
+  const g0=galOuverte.g, att=idsAttendusGal(g0,tour);
+  if(prevenir && !estMattGal(g0) && !(att.length?att.some(id=>(g0.retouchees||{})[id]):Object.keys(g0.retouchees||{}).length)
+     && !confirm("Tu n'as pas ajouté ses photos retouchées à sa galerie.\n\nElle pourra commander des tirages, mais elle y verra les photos d'avant retouche. Tu peux les choisir juste au-dessus du lien.\n\nEnvoyer quand même ?")) return;
   if(prevenir){ ouvrirMailRetouches(lien,tour); return; }
   await enregistrerRetouchesGal(lien,false,"",tour);
 }
@@ -6102,7 +6241,7 @@ async function enregistrerRetouchesGal(lien,prevenir,texte,tour){
   if(tour===undefined) tour="";
   const {g}=galOuverte;
   try{
-    const {j}=await appelGal({action:"retouches",g:g.jeton,lien,prevenir,texte,tour});
+    const {j}=await appelGal({action:"retouches",g:g.jeton,lien,prevenir,texte,tour,tu:!!(prevenir&&tonMail&&tonMail.tu)});
     if(!j.ok){ alert("Lien refusé."); return false; }
     const now=Date.now();
     if(tour===""){ g.retouches=lien; g.statut="retouchee"; g.retouchesAt=now; }
@@ -6117,11 +6256,56 @@ async function enregistrerRetouchesGal(lien,prevenir,texte,tour){
   }catch(e){ if(e.message!=="cle") alert("Erreur : "+e.message); return false; }
 }
 
+/* TU OU VOUS (23/12/2026, Matt : « il y a des clients que je tutoie et
+   d'autres que je vouvoie »). Le choix est dans chaque fenetre d'envoi, et
+   retenu sur la fiche (tutoie) : il est deja bon la fois d'apres. Changer
+   d'avis traduit le texte propose, paragraphe par paragraphe ; un paragraphe
+   que Matt a recrit reste tel quel, et on le previent s'il parle encore
+   dans l'autre forme. Le serveur recoit `tu` pour l'objet, le bloc du code et
+   les mails qu'il ecrit seul (facture, lien de paiement). */
+let tonMail=null;   // {c, tu, zone, faire(tu)}
+const MOTS_VOUS=/(?:^|[^\p{L}])(?:vous|votre|vos)(?!\p{L})/iu, MOTS_TU=/(?:^|[^\p{L}])(?:(?:tu|te|toi|ton|ta|tes)(?!\p{L})|t['’]\p{L})/iu;
+const segTon=(tu,clic)=>`<div class="seg" data-seg-ton><button type="button" data-ton="vous" class="${tu?"":"on"}" onclick="${clic}(false)">Vouvoyer</button><button type="button" data-ton="tu" class="${tu?"on":""}" onclick="${clic}(true)">Tutoyer</button></div>`;
+const htmlTon=c=>`<div class="field"><label>Tu ou vous</label>${segTon(!!(c&&c.tutoie),"basculerTon")}<div class="hint" id="tonNote">${noteTon(c)}</div></div>`;
+/* La synchro a pu recharger la fiche pendant que la fenetre etait ouverte :
+   on ecrit sur celle qui est dans DB. */
+function retenirTon(c,tu){ if(!c) return; const x=clientById(c.id)||c; c.tutoie=!!tu; if(!!x.tutoie!==!!tu || x===c){ x.tutoie=!!tu; saveDB(); } }
+const noteTon=c=>c?"Retenu sur sa fiche pour les prochains mails.":"Pour ce mail seulement : cette galerie n'a pas de fiche.";
+function allumerTon(tu){ document.querySelectorAll("[data-seg-ton] button").forEach(b=>b.classList.toggle("on",(b.dataset.ton==="tu")===!!tu)); const o=document.getElementById("mrObjet"); if(o) o.textContent=tu?"Tes":"Vos"; }
+function basculerTon(tu){
+  const t=tonMail; if(!t||t.tu===tu) return;
+  const z=t.zone&&document.getElementById(t.zone), n=document.getElementById("tonNote"); let restes=0;
+  if(z&&t.faire){
+    const de=t.faire(t.tu).split("\n\n"), vers=t.faire(tu).split("\n\n");
+    z.value=z.value.split(/\n[ \t]*\n/).map(p=>{ const i=de.indexOf(p.trim()); if(i>=0) return vers[i];
+      if((tu?MOTS_VOUS:MOTS_TU).test(p)) restes++; return p; }).join("\n\n");
+  }
+  t.tu=tu; retenirTon(t.c,tu); allumerTon(tu);
+  if(n) n.innerHTML=restes?`<b style="color:var(--danger)">${restes>1?restes+" paragraphes que tu as écrits parlent":"Un paragraphe que tu as écrit parle"} encore en « ${tu?"vous":"tu"} »</b> : relis avant d'envoyer.`:noteTon(t.c);
+}
+/* Depuis la fiche, sans rien envoyer. */
+function tonFiche(id,tu){ const c=clientById(id); if(!c) return; retenirTon(c,tu); allumerTon(tu); toast(tu?"Ses mails seront en « tu »":"Ses mails seront en « vous »"); }
+/* Les mails sans texte a relire (facture, lien de paiement) : la question,
+   avec le choix. Renvoie true (tu), false (vous), ou null si Matt annule. */
+function demanderTon(c,titre,question,bouton,retour){
+  return new Promise(ok=>{
+    tonMail={c,tu:!!c.tutoie,zone:"",faire:null};
+    openModal(`<h2>${esc(titre)}</h2>
+      <div style="font-size:14px;color:var(--ink-2);line-height:1.55;margin-bottom:14px;white-space:pre-line">${esc(question)}</div>${htmlTon(c)}
+      <button class="btn wide" id="dtGo">${esc(bouton)}</button>
+      <button class="btn ghost wide" style="margin-top:8px" id="dtNon">Annuler</button>`);
+    const fin=v=>{ if(retour) retour(); else closeModal(); ok(v); };
+    document.getElementById("dtGo").onclick=()=>fin(tonMail.tu);
+    document.getElementById("dtNon").onclick=()=>fin(null);
+  });
+}
+
 /* Le texte propose. Matt le modifie a chaque envoi s'il veut ; les trois
    reperes deviennent les boutons du mail (mbs-galerie-admin.js). Galerie a
    deux seances : il dit de quelle seance sont ces retouches, et, si la
    naissance n'est pas encore faite, qu'elle arrivera dans la meme galerie. */
-function texteRetouchesParDefaut(g,tour){
+function texteRetouchesParDefaut(g,tour,tu){
+  const d=(vous,toi)=>tu?toi:vous;   // tu ou vous (23/12/2026)
   const moment=(new Date().getHours()>=18)?"soirée":"journée";
   const fin=g.expiresAt?new Date(g.expiresAt).toLocaleDateString("fr-FR",{day:"numeric",month:"long"}):"";
   const duo=g.formule==="duo", t=choixGal(g,tour===undefined?"":tour);
@@ -6139,23 +6323,30 @@ function texteRetouchesParDefaut(g,tour){
   const mattG=estMattGal(g);
   return [
     "Bonjour "+(g.prenom||"")+" !",
-    "Vos photos"+de+" retouchées sont prêtes. Je les ai reprises une à une, avec soin.",
+    d("Vos","Tes")+" photos"+de+" retouchées sont prêtes. Je les ai reprises une à une, avec soin.",
+    /* 23/12/2026 (Matt) : Mybabyshoot, le bouton ouvre SA GALERIE, ou elle
+       telecharge ses retouches, les voit au mur et peut commander des
+       tirages. Un seul bouton, donc plus de « [bouton galerie] » plus bas. */
+    ...(mattG?[]:[d("Elles vous attendent dans votre galerie : vous pouvez les télécharger, et les voir accrochées au mur, dans un salon ou une chambre de bébé. Si l'une d'elles vous fait envie, vous pouvez la commander en tirage, livré chez vous.",
+        "Elles t'attendent dans ta galerie : tu peux les télécharger, et les voir accrochées au mur, dans un salon ou une chambre de bébé. Si l'une d'elles te fait envie, tu peux la commander en tirage, livré chez toi.")]),
     "[bouton retouches]",
-    "Pensez à les enregistrer dès aujourd'hui sur votre ordinateur ou votre téléphone : le lien de téléchargement n'est valable que pour une durée limitée.",
-    "Toutes les photos de "+(deux?"vos séances":"votre séance")+" restent aussi dans votre galerie"+(fin?", jusqu'au "+fin:"")+".",
-    ...(manque?["Et pour votre séance "+manque+" : ses photos arriveront dans cette même galerie, au même lien. Vous y choisirez "
-      +(g.quota?(reste?"les "+reste+" photos retouchées qui vous restent.":"vos photos à retoucher."):"vos préférées.")]:[]),
-    ...(attendent.length?["Les photos de votre séance "+attendent.join(" et ")+" vous attendent aussi dans votre galerie : choisissez-y "
-      +(g.quota?"les "+quotaRestantGal(g)+" photos retouchées qui vous restent.":"vos préférées.")]:[]),
-    "[bouton galerie]",
-    "Merci encore pour votre confiance. Ce fut un vrai plaisir de partager ce moment avec vous, et j'espère que ces images vous accompagneront longtemps.",
+    d("Pensez à les enregistrer dès aujourd'hui sur votre ordinateur ou votre téléphone : le lien de téléchargement n'est valable que pour une durée limitée.",
+        "Pense à les enregistrer dès aujourd'hui sur ton ordinateur ou ton téléphone : le lien de téléchargement n'est valable que pour une durée limitée."),
+    "Toutes les photos de "+(deux?d("vos séances","tes séances"):d("votre séance","ta séance"))+" restent aussi dans "+d("votre","ta")+" galerie"+(fin?", jusqu'au "+fin:"")+".",
+    ...(manque?["Et pour "+d("votre","ta")+" séance "+manque+" : ses photos arriveront dans cette même galerie, au même lien. "+d("Vous y choisirez ","Tu y choisiras ")
+      +(g.quota?(reste?"les "+reste+" photos retouchées qui "+d("vous","te")+" restent.":d("vos","tes")+" photos à retoucher."):d("vos","tes")+" préférées.")]:[]),
+    ...(attendent.length?["Les photos de "+d("votre","ta")+" séance "+attendent.join(" et ")+d(" vous attendent aussi dans votre galerie : choisissez-y "," t'attendent aussi dans ta galerie : choisis-y ")
+      +(g.quota?"les "+quotaRestantGal(g)+" photos retouchées qui "+d("vous","te")+" restent.":d("vos","tes")+" préférées.")]:[]),
+    ...(mattG?["[bouton galerie]"]:[]),
+    d("Merci encore pour votre confiance. Ce fut un vrai plaisir de partager ce moment avec vous, et j'espère que ces images vous accompagneront longtemps.",
+        "Merci encore pour ta confiance. Ce fut un vrai plaisir de partager ce moment avec toi, et j'espère que ces images t'accompagneront longtemps."),
     /* Matt la Photo : l'avis seulement si un lien est regle (Reglages). */
-    ...(!mattG||(DB.reglages||{}).avisMatt?["Si vous avez aimé votre expérience, quelques mots en avis m'aideraient beaucoup. C'est ce qui permet à "+(mattG?"d'autres personnes":"d'autres familles")+" de me trouver, et cela ne prend qu'une minute.",
+    ...(!mattG||(DB.reglages||{}).avisMatt?[d("Si vous avez aimé votre expérience","Si tu as aimé ton expérience")+", quelques mots en avis m'aideraient beaucoup. C'est ce qui permet à "+(mattG?"d'autres personnes":"d'autres familles")+" de me trouver, et cela ne prend qu'une minute.",
       "[bouton avis]"]:[]),
     ...(suite?[]:[mattG
-      ?"Et pour la suite, je serai heureux de travailler à nouveau avec vous, pour un nouveau shooting ou une collaboration. Le jour où vous y penserez, je reste joignable par mail (mattlaphototiktok@gmail.com) ou sur Instagram (@matt_la_photo)."
-      :"Et pour la suite, je serai heureux de vous retrouver pour d'autres moments à immortaliser : un anniversaire, un baptême, une séance en extérieur ou tout autre événement qui compte pour vous. Le jour où vous y penserez, je reste joignable au 06 47 76 54 17 ou sur Instagram (@mybabyshoot)."]),
-    "Très belle "+moment+" à vous\nMatt"
+      ?"Et pour la suite, je serai heureux de travailler à nouveau avec "+d("vous","toi")+", pour un nouveau shooting ou une collaboration. Le jour où "+d("vous y penserez","tu y penseras")+", je reste joignable par mail (mattlaphototiktok@gmail.com) ou sur Instagram (@matt_la_photo_)."
+      :"Et pour la suite, je serai heureux de "+d("vous","te")+" retrouver pour d'autres moments à immortaliser : un anniversaire, un baptême ou tout autre événement qui compte pour "+d("vous","toi")+". Le jour où "+d("vous y penserez","tu y penseras")+", je reste joignable au 06 47 76 54 17 ou sur Instagram (@mybabyshoot)."]),
+    "Très belle "+moment+d(" à vous"," à toi")+"\nMatt"
   ].join("\n\n");
 }
 function ouvrirMailRetouches(lien,tour){
@@ -6164,27 +6355,32 @@ function ouvrirMailRetouches(lien,tour){
   galOuverte.tourRetouches=tour===undefined?"":tour;
   openModal(`<h2>Envoyer les retouches</h2>
     <div style="font-size:13.5px;color:var(--ink-2);line-height:1.55;margin-bottom:14px">
-      À <b>${esc(g.email)}</b>, au nom de Mybabyshoot.<br>Objet : « Vos photos retouchées sont prêtes ».</div>
+      À <b>${esc(g.email)}</b>, au nom de ${estMattGal(g)?"Matt la Photo":"Mybabyshoot"}.<br>Objet : « <span id="mrObjet">${(clientById(g.clientId)||{}).tutoie?"Tes":"Vos"}</span> photos retouchées sont prêtes ».</div>
+    ${htmlTon(clientById(g.clientId))}
     <div class="field"><label>Texte du mail</label>
       <textarea id="mrTexte" rows="18" style="font-size:14px;line-height:1.55"></textarea></div>
     <div style="font-size:12.5px;color:var(--ink-3);line-height:1.6;margin:-4px 0 14px">
-      Écris ce que tu veux. Les trois repères entre crochets deviennent les boutons du mail :
-      <b>[bouton retouches]</b> (le lien de ses retouches), <b>[bouton galerie]</b>, <b>[bouton avis]</b>.
+      ${estMattGal(g)?`Écris ce que tu veux. Les trois repères entre crochets deviennent les boutons du mail :
+      <b>[bouton retouches]</b> (le lien de ses retouches), <b>[bouton galerie]</b>, <b>[bouton avis]</b>.`
+      :`Écris ce que tu veux. Les repères entre crochets deviennent les boutons du mail :
+      <b>[bouton retouches]</b> ouvre sa galerie, où elle télécharge ses photos retouchées et peut commander des tirages (son code s'ajoute dessous), <b>[bouton avis]</b> ouvre la page d'avis.`}
       Déplace-les, supprime ceux qui ne servent pas, ou ajoute tes propres paragraphes.
       <a onclick="remettreTexteRetouches()" style="cursor:pointer;text-decoration:underline">Remettre le texte par défaut</a></div>
     <button class="btn wide" id="mrGo" onclick="envoyerMailRetouches()">Envoyer</button>
     <button class="btn ghost wide" style="margin-top:8px" onclick="dessinerGalerie()">Retour</button>`);
-  document.getElementById("mrTexte").value=texteRetouchesParDefaut(g,galOuverte.tourRetouches);
+  const c=clientById(g.clientId), tourR=galOuverte.tourRetouches;
+  tonMail={c,tu:!!(c&&c.tutoie),zone:"mrTexte",faire:tu=>texteRetouchesParDefaut(g,tourR,tu)};
+  document.getElementById("mrTexte").value=tonMail.faire(tonMail.tu);
 }
 function remettreTexteRetouches(){
   const z=document.getElementById("mrTexte");
-  if(z && galOuverte){ z.value=texteRetouchesParDefaut(galOuverte.g,galOuverte.tourRetouches); toast("Texte par défaut rétabli"); }
+  if(z && galOuverte){ z.value=texteRetouchesParDefaut(galOuverte.g,galOuverte.tourRetouches,!!(tonMail&&tonMail.tu)); toast("Texte par défaut rétabli"); }
 }
 async function envoyerMailRetouches(){
   const z=document.getElementById("mrTexte"), texte=z?z.value.trim():"";
   if(!texte){ toast("Le texte est vide. Touche « Remettre le texte par défaut » si besoin."); return; }
   if(!/\[bouton retouches\]/i.test(texte)
-     && !confirm("Le repère [bouton retouches] a disparu : le bouton de téléchargement sera remis après le premier paragraphe, sinon elle n'aurait pas son lien.\n\nEnvoyer quand même ?")) return;
+     && !confirm("Le repère [bouton retouches] a disparu : le bouton vers ses photos retouchées sera remis après le premier paragraphe, sinon elle n'aurait pas son lien.\n\nEnvoyer quand même ?")) return;
   const go=document.getElementById("mrGo");
   go.disabled=true; go.textContent="Envoi en cours...";
   const ok=await enregistrerRetouchesGal(galOuverte.lienRetouches,true,texte,galOuverte.tourRetouches);
@@ -11182,7 +11378,7 @@ function blocLiensPaiement(c){
       const montantTxt=solde?(l.statut==="attente"?euros(resteSolde):euros(l.montant))
         :multi?nbOpts+" choix · dès "+l.montant+" €":l.montant+" €";
       const smsTexte=solde
-        ? "Bonjour "+prenomC+", voici le lien pour régler le solde de votre séance ("+euros(resteSolde)+")"
+        ? "Bonjour "+prenomC+", voici le lien pour régler le solde de "+(c.tutoie?"ta":"votre")+" séance ("+euros(resteSolde)+")"
           +(resteSolde>=SOLDE_SEUIL_3X?", en une fois par carte ou en 3 fois sans frais":"")+" : "+l.url
         : multi
         ? "Bonjour "+prenomC+", voici les possibilités dont on a parlé : "+l.url
@@ -12148,10 +12344,11 @@ function copierLien(url){
 async function envoyerLienMail(code,clientId){
   const c=clientById(clientId);
   if(!c||!c.email){ alert("Cette fiche n'a pas d'email."); return; }
-  if(!confirm("Envoyer le lien de paiement à "+c.email+" ?")) return;
+  const tu=await demanderTon(c,"Envoyer le lien de paiement","À "+c.name+" ("+c.email+").","Envoyer");
+  if(tu===null) return;
   try{
     const r=await fetch(LIEN_API,{method:"POST",headers:apiHeaders(true),
-      body:JSON.stringify({action:"envoyer",code,email:c.email})});
+      body:JSON.stringify({action:"envoyer",code,email:c.email,tu})});
     if(r.status===401){ handleUnauthorized(); return; }
     const j=await r.json();
     if(j&&j.ok) toast("Lien envoyé à "+j.envoyeA);
@@ -12199,6 +12396,8 @@ function blocMailFinal(c){
       ${m.galerie?`<div style="margin-top:7px;font-size:13px;word-break:break-all"><a href="${esc(m.galerie)}" target="_blank" rel="noopener">${esc(m.galerie)}</a></div>`:""}
     </div>`;
   }
+  h+=`<div style="display:flex;align-items:center;gap:12px;margin:2px 2px 10px"><span style="font-size:13px;color:var(--ink-3);white-space:nowrap">Dans ses mails</span>
+    <div style="flex:1">${segTon(!!c.tutoie,"("+"tu=>tonFiche('"+c.id+"',tu))")}</div></div>`;
   /* Une seance offerte n'a pas de facture a envoyer a celle qui vient :
      l'acheteur du bon a paye et recu la sienne. Le bouton doit donc dire
      exactement ce qu'il fait, sinon Matt croit joindre un document. */
@@ -12258,14 +12457,15 @@ async function envoyerFactureClient(id){
   const question=f
     ? "Renvoyer la facture"+(f.numero?" n° "+f.numero:"")+" à "+c.name+" ?\n\nLa même facture, sans nouveau numéro."
     : "Envoyer la facture à "+c.name+" ("+c.email+") ?\n\nSéance "+euros(num(p.total))+", solde réglé "+euros(solde)+".";
-  if(!confirm(question)) return;
+  const tu=await demanderTon(c,f?"Renvoyer la facture":"Envoyer la facture",question,f?"Renvoyer":"Envoyer");
+  if(tu===null) return;
   toast("Envoi de la facture...");
   try{
     const res=await fetch(MAIL_FINAL_ENDPOINT,{
       method:"POST", headers:apiHeaders(true),
       /* apresGalerie : le mail ne dit pas « je vous envoie la galerie
          des qu'elle est prete » a une cliente qui l'a deja recue. */
-      body:JSON.stringify({ clientId:c.id, factureSeule:true, apresGalerie:!!(c.mailFinal&&c.mailFinal.date) })
+      body:JSON.stringify({ clientId:c.id, factureSeule:true, apresGalerie:!!(c.mailFinal&&c.mailFinal.date), tu })
     });
     if(res.status===401){ handleUnauthorized(); return; }
     const j=await res.json().catch(()=>({}));
@@ -12367,11 +12567,11 @@ function openMailFinal(id,opts){
       Un mail final a déjà été envoyé le ${fmtDate(c.mailFinal.date.slice(0,10))}. Il en recevra un second.</div>`;
   }
 
-  h+=`<div class="field"><label>Texte du mail</label>
+  h+=htmlTon(c)+`<div class="field"><label>Texte du mail</label>
       <textarea id="mfTexte" rows="16" style="font-size:14px;line-height:1.55"></textarea></div>
     <div style="font-size:12.5px;color:var(--ink-3);line-height:1.6;margin:-4px 0 14px">
       Écris ce que tu veux. Les trois repères entre crochets deviennent les boutons du mail :
-      <b>[bouton galerie]</b>, <b>[code faire-part]</b>, <b>[bouton avis]</b>.
+      <b>[bouton galerie]</b>, <b>[code faire-part]</b>, <b>[bouton avis]</b>.${c.brand==="mybabyshoot"?" Son code « Ma galerie » et son mode d'emploi s'ajoutent tout seuls sous le bouton de la galerie.":""}
       Déplace-les, supprime ceux qui ne servent pas, ou ajoute tes propres paragraphes autour.
       <a onclick="remettreTexteParDefaut('${c.id}')" style="cursor:pointer;text-decoration:underline">Remettre le texte par défaut</a>
     </div>
@@ -12379,7 +12579,8 @@ function openMailFinal(id,opts){
   openModal(h);
   if(GAL_MARQUES.includes(c.brand)) preRemplirGalerieMail(c.id);
   const zone=document.getElementById("mfTexte");
-  if(zone) zone.value=texteMailParDefaut(c,sansFacture);
+  tonMail={c,tu:!!c.tutoie,zone:"mfTexte",faire:tu=>texteMailParDefaut(c,sansFacture,tu)};
+  if(zone) zone.value=tonMail.faire(tonMail.tu);
 }
 
 async function envoyerMailFinal(id,sansFacture){
@@ -12398,7 +12599,7 @@ async function envoyerMailFinal(id,sansFacture){
     const res=await fetch(MAIL_FINAL_ENDPOINT,{
       method:"POST",
       headers:apiHeaders(true),
-      body:JSON.stringify({ clientId:id, galerie, texte, sansFacture:!!sansFacture })
+      body:JSON.stringify({ clientId:id, galerie, texte, sansFacture:!!sansFacture, tu:!!(tonMail&&tonMail.tu) })
     });
     if(res.status===401){ handleUnauthorized(); return; }
     const j=await res.json().catch(()=>({}));
@@ -12440,7 +12641,8 @@ async function envoyerMailFinal(id,sansFacture){
    Les trois reperes entre crochets deviennent des boutons. Tout le reste
    est du texte, echappe a l'arrivee : rien de ce qui est tape ici ne peut
    se transformer en HTML dans la boite du client. */
-function texteMailParDefaut(c,sansFacture){
+function texteMailParDefaut(c,sansFacture,tu){
+  const d=(vous,toi)=>tu?toi:vous;   // tu ou vous (23/12/2026)
   const prenom=(String(c.name||"").trim().split(/\s+/)[0])||"";
   const moment=(new Date().getHours()>=18)?"soirée":"journée";
   const r=DB.reglages||{};
@@ -12448,13 +12650,18 @@ function texteMailParDefaut(c,sansFacture){
   if(c.brand==="maison-lumiere"){
     return [
       "Bonjour "+prenom+",",
-      "Vos photos de mariage sont prêtes. J'ai pris le temps qu'il fallait, et j'ai hâte que vous les découvriez.",
+      d("Vos photos de mariage sont prêtes. J'ai pris le temps qu'il fallait, et j'ai hâte que vous les découvriez.",
+        "Tes photos de mariage sont prêtes. J'ai pris le temps qu'il fallait, et j'ai hâte que tu les découvres."),
       "[bouton galerie]",
-      "Prenez le temps de les télécharger et d'en garder une copie de votre côté : c'est le meilleur moyen de ne jamais les perdre.",
-      (r.avisLumiere?"Si le résultat vous plaît, quelques mots en avis m'aideraient beaucoup. C'est ce qui permet à d'autres couples de me trouver, et ça ne prend qu'une minute.":""),
+      d("Prenez le temps de les télécharger et d'en garder une copie de votre côté : c'est le meilleur moyen de ne jamais les perdre.",
+        "Prends le temps de les télécharger et d'en garder une copie de ton côté : c'est le meilleur moyen de ne jamais les perdre."),
+      (r.avisLumiere?d("Si le résultat vous plaît, quelques mots en avis m'aideraient beaucoup. C'est ce qui permet à d'autres couples de me trouver, et ça ne prend qu'une minute.",
+        "Si le résultat te plaît, quelques mots en avis m'aideraient beaucoup. C'est ce qui permet à d'autres couples de me trouver, et ça ne prend qu'une minute."):""),
       (r.avisLumiere?"[bouton avis]":""),
-      "Une question, une envie de tirage ou d'album ? Répondez simplement à cet email.",
-      "Très belle "+moment+" à vous\nMatteo · Maison Lumière"
+      d("Une question, une envie de tirage ou d'album ? Répondez simplement à cet email.",
+        "Une question, une envie de tirage ou d'album ? Réponds simplement à cet email."),
+      d("Très belle "+moment+" à vous\nMatteo · Maison Lumière",
+        "Très belle "+moment+" à toi\nMatteo · Maison Lumière")
     ].filter(Boolean).join("\n\n");
   }
 
@@ -12464,37 +12671,47 @@ function texteMailParDefaut(c,sansFacture){
     return [
       "Bonjour "+prenom+" !",
       "Merci encore pour ce shooting, c'était un vrai plaisir !",
-      "Vos photos sont en ligne : découvrez-les avec le bouton juste en dessous.",
-      "Pour choisir celles que vous voulez que je retouche, c'est très simple : il suffit de mettre un cœur. Vous pourrez aussi commander des tirages directement depuis la galerie.",
+      d("Vos photos sont en ligne : découvrez-les avec le bouton juste en dessous.",
+        "Tes photos sont en ligne : découvre-les avec le bouton juste en dessous."),
+      d("Pour choisir celles que vous voulez que je retouche, c'est très simple : il suffit de mettre un cœur. Vous pourrez aussi commander des tirages directement depuis la galerie.",
+        "Pour choisir celles que tu veux que je retouche, c'est très simple : il suffit de mettre un cœur. Tu pourras aussi commander des tirages directement depuis la galerie."),
       "[bouton galerie]",
-      (r.avisMatt?"Si le shooting vous a plu, quelques mots en avis m'aideraient beaucoup, et ça ne prend qu'une minute.":""),
+      (r.avisMatt?d("Si le shooting vous a plu, quelques mots en avis m'aideraient beaucoup, et ça ne prend qu'une minute.",
+        "Si le shooting t'a plu, quelques mots en avis m'aideraient beaucoup, et ça ne prend qu'une minute."):""),
       (r.avisMatt?"[bouton avis]":""),
-      (sansFacture?"":"Votre facture, solde réglé, est en pièce jointe."),
-      "Très belle "+moment+" à vous\nMatt · Matt la Photo"
+      (sansFacture?"":d("Votre facture, solde réglé, est en pièce jointe.","Ta facture, solde réglé, est en pièce jointe.")),
+      d("Très belle "+moment+" à vous\nMatt · Matt la Photo",
+        "Très belle "+moment+" à toi\nMatt · Matt la Photo")
     ].filter(Boolean).join("\n\n");
   }
 
   return [
     "Bonjour "+prenom+" !",
-    "C'était un plaisir de réaliser votre séance ! Encore merci pour votre confiance !",
-    "Vous pouvez découvrir et sélectionner vos photos en cliquant sur le bouton juste en dessous.",
-    "Pour sélectionner les photos que vous souhaitez que je retouche, c'est très simple : il suffit de les liker.",
-    "Vous pourrez aussi faire imprimer des photos directement depuis la galerie. Il y a plusieurs types d'impressions et de tailles.",
+    d("C'était un plaisir de réaliser votre séance ! Encore merci pour votre confiance !",
+        "C'était un plaisir de réaliser ta séance ! Encore merci pour ta confiance !"),
+    d("Vous pouvez découvrir et sélectionner vos photos en cliquant sur le bouton juste en dessous.",
+        "Tu peux découvrir et sélectionner tes photos en cliquant sur le bouton juste en dessous."),
+    d("Pour sélectionner les photos que vous souhaitez que je retouche, c'est très simple : il suffit de les liker.",
+        "Pour sélectionner les photos que tu souhaites que je retouche, c'est très simple : il suffit de les liker."),
+    d("Vous pourrez aussi faire imprimer des photos directement depuis la galerie. Il y a plusieurs types d'impressions et de tailles.",
+        "Tu pourras aussi faire imprimer des photos directement depuis la galerie. Il y a plusieurs types d'impressions et de tailles."),
     "[bouton galerie]",
-    (r.codeFairePart?"Voici votre code promo pour obtenir -20 % sur vos faire-part sur monfairepart.com :":""),
+    (r.codeFairePart?d("Voici votre code promo pour obtenir -20 % sur vos faire-part sur monfairepart.com :",
+        "Voici ton code promo pour obtenir -20 % sur tes faire-part sur monfairepart.com :"):""),
     (r.codeFairePart?"[code faire-part]":""),
-    "Si la séance et ce premier résultat vous ont plu, quelques mots en avis m'aideraient beaucoup. C'est ce qui permet à d'autres familles de me trouver plus facilement, et ça ne prend qu'une minute.",
+    d("Si la séance et ce premier résultat vous ont plu, quelques mots en avis m'aideraient beaucoup. C'est ce qui permet à d'autres familles de me trouver plus facilement, et ça ne prend qu'une minute.",
+        "Si la séance et ce premier résultat t'ont plu, quelques mots en avis m'aideraient beaucoup. C'est ce qui permet à d'autres familles de me trouver plus facilement, et ça ne prend qu'une minute."),
     "[bouton avis]",
     /* Seulement si une facture part avec : ni galerie seule, ni seance offerte. */
-    (sansFacture||venuAvecBonCadeau(c)?"":"Votre facture, solde réglé, est en pièce jointe."),
-    "Très belle "+moment+" à vous\nMatt"
+    (sansFacture||venuAvecBonCadeau(c)?"":d("Votre facture, solde réglé, est en pièce jointe.","Ta facture, solde réglé, est en pièce jointe.")),
+    "Très belle "+moment+d(" à vous"," à toi")+"\nMatt"
   ].filter(Boolean).join("\n\n");
 }
 
 function remettreTexteParDefaut(id){
   const c=clientById(id); if(!c) return;
   const zone=document.getElementById("mfTexte");
-  if(zone){ zone.value=texteMailParDefaut(c,mailFinalSansFacture); toast("Texte par défaut rétabli"); }
+  if(zone){ zone.value=texteMailParDefaut(c,mailFinalSansFacture,!!(tonMail&&tonMail.tu)); toast("Texte par défaut rétabli"); }
 }
 
 /* Choix de l'accueil. Reversible a tout moment, aucune donnee touchee :
@@ -12581,13 +12798,14 @@ async function envoyerFactureSolde(id){
   const p=paiementDeLaSeance(s);
   if(!p||!num(p.total)){ toast("Aucun montant enregistré pour cette séance"); return; }
   const solde=num(p.total)-num(p.acompte);
-  if(!confirm("Envoyer la facture à "+c.name+" ?\n\nSéance "+euros(num(p.total))+", solde réglé "+euros(solde)+".")) return;
+  const tu=await demanderTon(c,"Envoyer la facture","À "+c.name+" ("+c.email+").\n\nSéance "+euros(num(p.total))+", solde réglé "+euros(solde)+".","Envoyer",()=>openSeance(id));
+  if(tu===null) return;
 
   toast("Envoi de la facture...");
   try{
     const res=await fetch(MAIL_FINAL_ENDPOINT,{
       method:"POST", headers:apiHeaders(true),
-      body:JSON.stringify({ clientId:c.id, factureSeule:true })
+      body:JSON.stringify({ clientId:c.id, factureSeule:true, tu })
     });
     if(res.status===401){ handleUnauthorized(); return; }
     const j=await res.json().catch(()=>({}));

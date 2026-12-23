@@ -222,6 +222,8 @@ export default async (request) => {
       return json({ ok: false, erreur: "email", message: "Aucune adresse valable pour cette cliente." }, 400);
     }
     const lien = adresseDuLien(l.code);
+    /* tu : Matt tutoie cette cliente (choix du CRM, 23/12/2026). */
+    const d = (vous, toi) => corps.tu === true ? toi : vous;
 
     /* Le solde d'une seance : un mail a lui, qui dit le montant et les deux
        facons de regler. Le montant est relu dans le CRM, comme sur la page. */
@@ -233,13 +235,13 @@ export default async (request) => {
         return json({ ok: false, erreur: "etat",
           message: "Cette séance est déjà réglée en entier : le lien n'a plus lieu d'être." }, 400);
       }
-      const seanceTxt = (l.solde && l.solde.seance) || "votre séance photo";
+      const seanceTxt = (l.solde && l.solde.seance) || d("votre séance photo", "ta séance photo");
       /* Une ristourne accordee a la creation du lien : le mail la montre,
          comme la page (le tarif, puis la remise). */
       const remise = etat.origine > etat.total + 0.005 ? Math.round((etat.origine - etat.total) * 100) / 100 : 0;
       const html =
         "<p>Bonjour " + esc(l.prenom) + " !</p>" +
-        "<p>Voici le lien pour régler le solde de votre séance.</p>" +
+        "<p>Voici le lien pour régler le solde de " + d("votre", "ta") + " séance.</p>" +
         "<ul style=\"padding-left:18px;line-height:1.7\">" +
           "<li>" + esc(seanceTxt) + " · " + enEuros(remise ? etat.origine : etat.total) + "</li>" +
           (remise ? "<li>Remise · - " + enEuros(remise) + "</li>" : "") +
@@ -247,16 +249,16 @@ export default async (request) => {
           "<li><b>Reste à régler · " + enEuros(etat.reste) + "</b></li>" +
         "</ul>" +
         (etat.reste >= SOLDE_SEUIL_3X
-          ? "<p>Vous pouvez le régler en une fois par carte, ou en 3 fois sans frais avec Klarna : vous choisissez sur la page.</p>"
+          ? "<p>" + d("Vous pouvez", "Tu peux") + " le régler en une fois par carte, ou en 3 fois sans frais avec Klarna : " + d("vous choisissez", "tu choisis") + " sur la page.</p>"
           : "") +
         "<p style=\"margin:22px 0\"><a href=\"" + lien + "\" style=\"background:#5E4430;color:#FAF4EA;padding:14px 26px;border-radius:999px;text-decoration:none;display:inline-block;font-weight:bold\">Régler le solde</a></p>" +
-        "<p style=\"font-size:13px;color:#888\">Le paiement se fait en ligne, de façon sécurisée. Votre facture vous sera envoyée automatiquement dès le règlement.</p>" +
-        "<p>Si le bouton ne fonctionne pas, copiez cette adresse dans votre navigateur :<br>" +
+        "<p style=\"font-size:13px;color:#888\">Le paiement se fait en ligne, de façon sécurisée. " + d("Votre facture vous", "Ta facture te") + " sera envoyée automatiquement dès le règlement.</p>" +
+        "<p>Si le bouton ne fonctionne pas, " + d("copiez cette adresse dans votre", "copie cette adresse dans ton") + " navigateur :<br>" +
         "<span style=\"font-size:13px\">" + lien + "</span></p>" +
-        "<p>Une question ? Répondez à cet email ou appelez le 06 47 76 54 17.</p>" +
+        "<p>Une question ? " + d("Répondez à cet email ou appelez", "Réponds à cet email ou appelle") + " le 06 47 76 54 17.</p>" +
         "<p>À très vite<br>Matteo · Mybabyshoot</p>";
       try {
-        await sendMail({ to: email, subject: "Le solde de votre séance · Mybabyshoot", html });
+        await sendMail({ to: email, subject: "Le solde de " + d("votre", "ta") + " séance · Mybabyshoot", html });
       } catch (e) {
         return json({ ok: false, erreur: "envoi", message: "L'envoi a échoué : " + (e.message || e) }, 502);
       }
@@ -276,14 +278,14 @@ export default async (request) => {
     if (extras.tirages) quoi.push("des tirages papier");
     const plusieurs = marches.length > 1;
     const intro = aLaCarte
-      ? "<p>Voici de quoi compléter votre séance"
+      ? "<p>Voici de quoi compléter " + d("votre", "ta") + " séance"
         + (quoi.length ? " : " + quoi.join(", ") : "")
-        + ". Vous choisissez ce que vous voulez sur la page, et vous voyez le total avant de régler.</p>"
+        + ". " + d("Vous choisissez ce que vous voulez sur la page, et vous voyez", "Tu choisis ce que tu veux sur la page, et tu vois") + " le total avant de régler.</p>"
         + (marches.length ? "<ul style=\"padding-left:18px;line-height:1.7\">"
             + marches.map(o => "<li>" + esc(o.titre) + " · <b>" + o.montant + " €</b></li>").join("")
             + "</ul>" : "")
       : plusieurs
-      ? "<p>Voici les possibilités dont nous avons parlé. Vous choisissez celle que vous voulez sur la page, il n'y a aucune obligation.</p>"
+      ? "<p>Voici les possibilités dont nous avons parlé. " + d("Vous choisissez celle que vous voulez", "Tu choisis celle que tu veux") + " sur la page, il n'y a aucune obligation.</p>"
         + "<ul style=\"padding-left:18px;line-height:1.7\">"
         + marches.map(o => "<li>" + esc(o.titre) + " · <b>" + o.montant + " €</b></li>").join("")
         + "</ul>"
@@ -293,13 +295,13 @@ export default async (request) => {
       "<p>Bonjour " + esc(l.prenom) + " !</p>" +
       intro +
       "<p style=\"margin:22px 0\"><a href=\"" + lien + "\" style=\"background:#5E4430;color:#FAF4EA;padding:14px 26px;border-radius:999px;text-decoration:none;display:inline-block;font-weight:bold\">" + texteBouton + "</a></p>" +
-      "<p style=\"font-size:13px;color:#888\">Le paiement se fait en ligne, de façon sécurisée. Votre facture vous sera envoyée automatiquement dès le règlement.</p>" +
-      "<p>Si le bouton ne fonctionne pas, copiez cette adresse dans votre navigateur :<br>" +
+      "<p style=\"font-size:13px;color:#888\">Le paiement se fait en ligne, de façon sécurisée. " + d("Votre facture vous", "Ta facture te") + " sera envoyée automatiquement dès le règlement.</p>" +
+      "<p>Si le bouton ne fonctionne pas, " + d("copiez cette adresse dans votre", "copie cette adresse dans ton") + " navigateur :<br>" +
       "<span style=\"font-size:13px\">" + lien + "</span></p>" +
-      "<p>Une question ? Répondez à cet email ou appelez le 06 47 76 54 17.</p>" +
+      "<p>Une question ? " + d("Répondez à cet email ou appelez", "Réponds à cet email ou appelle") + " le 06 47 76 54 17.</p>" +
       "<p>À très vite<br>Matteo · Mybabyshoot</p>";
     try {
-      await sendMail({ to: email, subject: "Votre lien de paiement · Mybabyshoot", html });
+      await sendMail({ to: email, subject: d("Votre", "Ton") + " lien de paiement · Mybabyshoot", html });
     } catch (e) {
       return json({ ok: false, erreur: "envoi", message: "L'envoi a échoué : " + (e.message || e) }, 502);
     }

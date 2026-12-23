@@ -13,6 +13,7 @@
 //
 // Elle ne modifie pas les donnees du CRM : c'est le CRM qui note l'envoi sur
 // la fiche. Un seul ecrivain sur le blob, pas de course entre les deux.
+import { galerieStore, lireGalerie, enregistrer as enregistrerGalerie, normaliserJeton, poserCode, blocCodeMail } from "../mbs-galeries.mjs";
 import { crmStore, loadData } from "../mbs-lib.mjs";
 import { sendMail } from "../mbs-mail.mjs";
 import { invoiceStore, nextInvoiceNumber, makeFinalInvoicePdf, saveInvoice, libelleSeance } from "../mbs-invoice.mjs";
@@ -87,7 +88,7 @@ const bouton = (href, texte, fond) =>
    balise, un lien ou un script dans la boite du client.
    --------------------------------------------------------------- */
 const JETONS = {
-  "[bouton galerie]": (ctx) => bouton(ctx.galerie, ctx.libelleGalerie, ctx.couleur),
+  "[bouton galerie]": (ctx) => bouton(ctx.galerie, ctx.libelleGalerie, ctx.couleur) + (ctx.blocCode || ""),
   "[bouton avis]":    (ctx) => ctx.avis ? bouton(ctx.avis, "Laisser un avis", "#6B6B6B") : "",
   "[code faire-part]": (ctx) => ctx.code
     ? '<p style="margin:14px 0"><span style="display:inline-block;border:2px dashed ' + ctx.couleur
@@ -205,6 +206,9 @@ export default async (request) => {
      l'interet : celle envoyee au studio sera retrouvee et rattachee au mail
      galerie, au lieu qu'un second numero soit emis pour la meme seance. */
   const factureSeule = !!body.factureSeule;
+  /* tu : Matt tutoie cette personne (choix du CRM, 23/12/2026). Le texte arrive
+     deja dans la bonne forme ; ici, l'objet, le bloc du code et la facture. */
+  const tu = body.tu === true, d = (vous, toi) => tu ? toi : vous;
   /* sansFacture : la galerie, sans piece jointe. Matt l'a demande le
      23/10/2026 : un pack grossesse + naissance deja regle en entier, ou une
      facture deja envoyee au studio. Aucune facture n'est cherchee ni emise :
@@ -264,15 +268,15 @@ export default async (request) => {
     const apresGalerie = !!body.apresGalerie || !!(client.mailFinal && client.mailFinal.date);
     const html =
       "<p>Bonjour " + esc(prenomDe(client.name)) + " !</p>" +
-      "<p>Merci pour votre confiance et pour ce moment passé ensemble.</p>" +
-      "<p>Vous trouverez votre facture en pièce jointe, solde réglé.</p>" +
+      "<p>Merci pour " + d("votre", "ta") + " confiance et pour ce moment passé ensemble.</p>" +
+      "<p>" + d("Vous trouverez votre", "Tu trouveras ta") + " facture en pièce jointe, solde réglé.</p>" +
       (apresGalerie
-        ? "<p>J'espère que vous avez pris plaisir à découvrir vos photos.</p>"
-        : "<p>Vos photos arrivent, je vous envoie la galerie dès qu'elle est prête.</p>") +
-      "<p>Très belle " + momentDuJour() + " à vous<br>Matt</p>";
+        ? "<p>J'espère que " + d("vous avez pris plaisir à découvrir vos", "tu as pris plaisir à découvrir tes") + " photos.</p>"
+        : "<p>" + d("Vos photos arrivent, je vous", "Tes photos arrivent, je t'") + d(" ", "") + "envoie la galerie dès qu'elle est prête.</p>") +
+      "<p>Très belle " + momentDuJour() + d(" à vous", " à toi") + "<br>Matt</p>";
     const parti = await sendMail({
       to: client.email,
-      subject: "Votre facture · " + (matt ? "Matt la Photo" : "Mybabyshoot"),
+      subject: d("Votre", "Ta") + " facture · " + (matt ? "Matt la Photo" : "Mybabyshoot"),
       html, marque: client.brand,
       attachments: [{ filename: "Facture-" + facture.number + ".pdf",
         content: facture.pdf, contentType: "application/pdf" }]
@@ -282,8 +286,23 @@ export default async (request) => {
       facture: facture.number, factureCreee: !!facture.nouvelle });
   }
 
+  /* Le code « Ma galerie » (23/12/2026) : sous le bouton, quand le lien est
+     celui d'une galerie Mybabyshoot faite ici. Cree a cet instant s'il
+     n'existe pas encore. Un souci de code n'empeche jamais le mail. */
+  let blocCode = "";
+  if (!mariage && !matt) {
+    try {
+      const u = new URL(galerie), gs = galerieStore();
+      const g = /\/galerie(\.html)?$/.test(u.pathname) ? await lireGalerie(gs, normaliserJeton(u.searchParams.get("g"))) : null;
+      if (g && g.clientId === client.id) {
+        if (await poserCode(gs, g)) await enregistrerGalerie(gs, g);
+        blocCode = blocCodeMail(g, u.origin, "#5E4430", tu);
+      }
+    } catch (e) { blocCode = ""; }
+  }
+
   const html = htmlDepuisTexte(texte, {
-    galerie,
+    galerie, blocCode,
     libelleGalerie: mariage ? "Voir mes photos" : "Découvrir ma galerie",
     couleur: mariage ? "#5E4430" : matt ? "#FF7518" : "#C97B63",
     avis: mariage ? lienValide(reglages.avisLumiere)
@@ -291,7 +310,7 @@ export default async (request) => {
         : (lienValide(reglages.avisMybabyshoot) || AVIS_MBS_DEFAUT),
     code: (mariage || matt) ? "" : String(reglages.codeFairePart || "").trim().slice(0, 24)
   });
-  const sujet = mariage ? "Vos photos de mariage sont en ligne" : "Vos photos sont en ligne";
+  const sujet = d("Vos", "Tes") + (mariage ? " photos de mariage sont en ligne" : " photos sont en ligne");
 
   const envoye = await sendMail({
     to: client.email,

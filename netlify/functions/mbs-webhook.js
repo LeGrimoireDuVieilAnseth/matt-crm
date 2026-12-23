@@ -13,7 +13,7 @@ import { prixPhotos } from "../mbs-panier.mjs";
 import { notifyAll } from "../push-lib.mjs";
 import { sendMail } from "../mbs-mail.mjs";
 import { makeInvoicePdf, makeGiftInvoicePdf, makeFinalInvoicePdf, makeComplementInvoicePdf, nextInvoiceNumber, saveInvoice, lignesSeance } from "../mbs-invoice.mjs";
-import { galerieStore, lireGalerie, enregistrer as enregistrerGalerie, texteSelection, appliquerMontee, NOM_FORMULE, QUOTA } from "../mbs-galeries.mjs";
+import { galerieStore, lireGalerie, enregistrer as enregistrerGalerie, texteSelection, appliquerMontee, texteCommande, NOM_FORMULE, QUOTA } from "../mbs-galeries.mjs";
 import { lienStore, normaliserCode, majIndex, optionChoisie, titreChoisi,
          panierDeSession, estSolde, etatSolde, enEuros, lignesAjustement } from "../mbs-liens.mjs";
 import { resumePanier, TAILLES, nomFinition, inclusPropre } from "../mbs-panier.mjs";
@@ -185,8 +185,20 @@ async function traiterLien(session, md, { compte = "mybabyshoot" } = {}) {
       }
     } catch (e) { montee = null; }
   }
+  /* DES TIRAGES COMMANDES APRES LES RETOUCHES (23/12/2026) : une commande a
+     part dans la galerie. Sa selection, deja validee et retouchee, ne
+     change pas (elle ne repasse surtout pas « à retoucher »). */
+  let cmd = null;
+  if (lien.galerie && lien.tiragesApres) {
+    try {
+      const gs = galerieStore();
+      const gc = await lireGalerie(gs, lien.galerie);
+      cmd = gc ? (gc.commandes || []).find(c => c.lienCode === code) || null : null;
+      if (cmd) { cmd.paye = true; cmd.enAttente = false; cmd.payeAt = now; await enregistrerGalerie(gs, gc); }
+    } catch (e) { cmd = null; }
+  }
   let gal = null;
-  if (lien.galerie && !lien.montee) {
+  if (lien.galerie && !lien.montee && !lien.tiragesApres) {
     try {
       const gs = galerieStore();
       gal = await lireGalerie(gs, lien.galerie);
@@ -229,7 +241,7 @@ async function traiterLien(session, md, { compte = "mybabyshoot" } = {}) {
       data.taches = data.taches || [];
       data.taches.push({
         id: uid(), done: false,
-        title: gal ? "Galerie : sélection de " + nom : lien.montee ? "Galerie : " + nom + " passe à la formule " + ((montee && montee.nom) || NOM_FORMULE[lien.montee.vers] || "") : libelle + " — " + nom,
+        title: gal ? "Galerie : sélection de " + nom : lien.tiragesApres ? "Tirages à envoyer : " + nom : lien.montee ? "Galerie : " + nom + " passe à la formule " + ((montee && montee.nom) || NOM_FORMULE[lien.montee.vers] || "") : libelle + " — " + nom,
         dueDate: new Date(now).toISOString().slice(0, 10),
         priority: "Haute",
         clientId: lien.clientId || "",
@@ -245,6 +257,9 @@ async function traiterLien(session, md, { compte = "mybabyshoot" } = {}) {
              figurent pas dans le panier paye. */
           + (gal ? "\n\nSA SÉLECTION :\n" + texteSelection(gal, { photosSeules: true })
               + "\n\nLes miniatures et les numéros : CRM > Galeries." : "")
+          /* Le paiement ne liste que ce qui vient d'etre regle : s'il y a
+             aussi des tirages deja payes a la reservation, les voici tous. */
+          + (cmd && cmd.dejaRegles ? "\n\nTOUTE LA COMMANDE, tirages déjà réglés compris :\n" + texteCommande({ ...cmd, adresseTexte: "" }) : "")
           + (lien.montee ? "\n\nSa galerie est passée toute seule en formule " + ((montee && montee.nom) || NOM_FORMULE[lien.montee.vers] || "")
               + (montee && montee.quota ? " : elle choisit maintenant " + montee.quota + " photos retouchées" : montee ? " : retouches sans limite" : "")
               + (lien.montee.de === "mini" ? ", et ses photos brutes sont débloquées." : ".")
@@ -252,6 +267,8 @@ async function traiterLien(session, md, { compte = "mybabyshoot" } = {}) {
           + "\n\nÀ faire : " + (lien.montee ? "rien de plus pour l'instant : sa sélection arrivera comme d'habitude." : gal
               ? "retoucher sa sélection" + ((adresseTexte || ((gal.selection || {}).envois || []).length)
                   ? ", préparer et poster les tirages." : ".")
+              : lien.tiragesApres
+              ? "préparer les tirages de ses photos retouchées, et les poster."
               : adresseTexte
               ? "préparer les tirages, les poster, et mettre sa galerie à jour."
               : "mettre sa galerie à jour selon ce qu'elle vient de prendre."),

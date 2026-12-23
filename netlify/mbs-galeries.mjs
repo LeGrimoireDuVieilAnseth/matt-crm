@@ -29,7 +29,7 @@
 import { getStore } from "@netlify/blobs";
 import { makeCode } from "./mbs-coupons.mjs";
 import { MARQUES_GALERIE } from "./marques.mjs";
-import { nomFinition, inclusPropre } from "./mbs-panier.mjs";
+import { nomFinition, inclusPropre, TAILLES } from "./mbs-panier.mjs";
 import { TARIFS } from "./mbs-lib.mjs";
 
 /* "mbs-galeries-clientes", et non "mbs-galeries" : le store "mbs-galerie"
@@ -264,6 +264,8 @@ export function ligneIndex(g) {
     enPlus: aFaire.reduce((a, x) => a + (x.t.enPlus || 0), 0), quota: g.quota || 0,
     nbTirages: aFaire.reduce((a, x) => a + tiragesDe(x.t), 0),
     retouchesAt: g.retouchesAt || 0,
+    /* Les tirages commandes apres les retouches (23/12/2026), payes. */
+    nbCommandes: (g.commandes || []).filter(c => !c.enAttente).length,
     /* Galerie a deux seances : celles deja en ligne. */
     seances: g.seances ? g.seances.map(x => x.cle) : null,
   };
@@ -381,6 +383,41 @@ export function photosPropres(g, ids, max) {
   return [...new Set((Array.isArray(ids) ? ids : []).map(String))].filter(id => ok.has(id)).slice(0, max);
 }
 
+/* ---------- APRES LES RETOUCHES (23/12/2026, Matt) ----------
+   « J'aimerais que ça continue de proposer des impressions une fois les
+   photos retouchées, parce qu'elles sont plus jolies. » Une selection
+   validee ne se modifie plus ; les tirages, eux, rouvrent des que Matt a
+   envoye des retouches. Chaque commande est A PART (g.commandes), avec son
+   papier, son adresse et son paiement : la selection n'est pas touchee.
+
+   g.retouchees : { p004: { r, at } }, les apercus des photos RETOUCHEES
+   (images tr- et vr-, meme taille que les autres), deposes par le CRM. La
+   pleine qualite reste chez SwissTransfer. */
+export const COMMANDES_MAX = 30;
+export const retouchesPretes = (g) => !!(g.retouches || (g.passees || []).some(t => t.retouches));
+/* Des tirages peuvent se commander a part : son choix est fait, et des
+   retouches sont parties. (Tant que son choix est ouvert, les tirages
+   passent avec lui, par « valider ».) */
+export const tiragesApresOuverts = (g) => !!(g.selection && !g.selection.enAttente) && retouchesPretes(g);
+/* Les tirages regles a la reservation qu'elle n'a pas encore utilises :
+   ceux d'un choix deja envoye, ou d'une commande passee apres, ne se
+   deduisent pas une seconde fois. */
+export function inclusRestants(g) {
+  const reste = inclusPropre(g.tiragesInclus);
+  const s = g.selection;
+  [...(g.passees || []), ...(s && !s.enAttente ? [s] : []), ...(g.commandes || []).filter(c => !c.enAttente)].forEach(x => {
+    const { totaux } = tiragesParTaille(g, x.tirages, TAILLES);
+    Object.entries(totaux).forEach(([cle, n]) => { if (reste[cle]) reste[cle] = Math.max(0, reste[cle] - n); });
+  });
+  Object.keys(reste).forEach(cle => { if (!reste[cle]) delete reste[cle]; });
+  return reste;
+}
+/* Une commande, mise en forme pour le rappel du CRM. */
+export function texteCommande(c) {
+  return "Tirages" + (nomFinition(c.finition) ? " (" + nomFinition(c.finition) + ")" : "") + " :\n" + c.tiragesTexte
+    + (c.adresseTexte ? "\n\nÀ POSTER À :\n" + c.adresseTexte : "");
+}
+
 /* ---------- ce que la cliente voit ----------
    Ni l'email, ni la fiche du CRM : un lien de galerie se transfere a la
    famille, et se lit par-dessus une epaule. */
@@ -410,8 +447,18 @@ export function vuePublique(g) {
     coeurs: g.coeurs || [],
     /* Les demandes de retouche en cours, photo par photo. */
     notes: g.notes || {},
-    /* Les tirages deja regles a la reservation (18/12/2026). */
-    tiragesInclus: inclusPropre(g.tiragesInclus),
+    /* Les tirages deja regles a la reservation (18/12/2026), et pas encore
+       utilises dans un choix ou une commande deja envoyes. */
+    tiragesInclus: inclusRestants(g),
+    /* Apres les retouches (23/12/2026) : les photos retouchees a montrer (n :
+       leur version, pour que le navigateur ne garde pas l'ancienne), et ses
+       commandes de tirages. Ni adresse, ni code de paiement. */
+    retouchees: retouchesPretes(g) ? Object.fromEntries(Object.entries(g.retouchees || {}).map(([id, x]) => [id, { r: x.r || 0, n: x.at || 0 }])) : {},
+    tiragesApres: tiragesApresOuverts(g),
+    /* Son code « Ma galerie » : la page le lui rappelle. */
+    code: g.code || "",
+    commandes: (g.commandes || []).map(c => ({ tirages: c.tirages || {}, at: c.at, montant: c.montant || 0,
+                                               finition: c.finition || "", enAttente: !!c.enAttente, paye: !!c.paye })),
     selection: s ? {
       coeurs: s.coeurs, tirages: s.tirages || {}, notes: s.notes || {}, at: s.at,
       enAttente: !!s.enAttente, paye: !!s.paye, montant: s.montant || 0, finition: s.finition || "",
@@ -615,6 +662,55 @@ export function ajouterPhotos(g, { seance, photos }) {
   return { photos: ajoutees };
 }
 
+/* ---------- LE CODE « MA GALERIE » (23/12/2026, Matt) ----------
+   « Un code qui soit généré au moment où je lui envoie sa galerie [...]
+   uniquement pour la galerie, ça donne pas accès au bon cadeau. Dès qu'elle
+   clique sur Ma galerie, elle a juste à rentrer son code et elle atterrit sur
+   sa galerie, exactement comme si elle avait cliqué sur le lien. »
+   Six caracteres sans ambiguite (ni O ni 0, ni I ni 1), COLLES : pas de
+   tiret (Matt : « est-ce que c'est un espace ou le tiret du 6 ? »). Ranges dans le
+   magasin des GALERIES : les bons cadeaux et les codes de reservation sont
+   ailleurs, un code n'ouvre jamais l'autre. Il s'efface avec la galerie. */
+export const CODE_LONGUEUR = 6;
+export const codePropre = (brut) => String(brut || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 16);
+/* Le code d'une galerie, cree s'il n'existe pas encore. Rend true si la
+   galerie a change (a enregistrer par l'appelant). */
+export async function poserCode(store, g) {
+  if (g.code) return false;
+  for (let i = 0; i < 12; i++) {
+    const c = makeCode(CODE_LONGUEUR);
+    let pris = true;
+    try { pris = !!(await store.get("c-" + c, { type: "json" })); } catch (e) { pris = true; }
+    if (pris) continue;
+    await store.setJSON("c-" + c, { jeton: g.jeton });
+    g.code = c;
+    return true;
+  }
+  return false;
+}
+export async function galerieDuCode(store, brut) {
+  const c = codePropre(brut);
+  if (c.length !== CODE_LONGUEUR) return null;
+  try {
+    const x = await store.get("c-" + c, { type: "json" });
+    const g = x ? await lireGalerie(store, x.jeton) : null;
+    return g && g.code === c ? g : null;
+  } catch (e) { return null; }
+}
+/* Le bloc du mail, juste sous le bouton de la galerie. */
+export function blocCodeMail(g, site, couleur, tu) {
+  if (!g || !g.code) return "";
+  const nom = site.replace(/^https?:\/\/(www\.)?/, "");
+  return '<div style="border:1px solid #E6D8C3;border-radius:14px;background:#FBF6EE;padding:18px 20px;margin:0 0 26px">'
+    + '<p style="margin:0 0 8px;font-size:15px;line-height:1.5;color:#322619"><b>' + (tu ? "Ton" : "Votre") + ' code, pour y revenir plus tard</b></p>'
+    + '<p style="margin:0 0 12px"><span style="display:inline-block;background:#FFFFFF;border:2px dashed ' + couleur + ';border-radius:10px;padding:10px 20px;font-size:24px;font-weight:bold;letter-spacing:4px;color:#322619">'
+    + g.code + '</span></p>'
+    + '<p style="margin:0;font-size:14px;line-height:1.6;color:#6B6B6B">'
+    + (tu ? "Aujourd'hui, tu n'en as pas besoin : le bouton ci-dessus ouvre directement ta galerie." : "Aujourd'hui, vous n'en avez pas besoin : le bouton ci-dessus ouvre directement votre galerie.") + '<br>'
+    + 'Plus tard, inutile de rechercher ce mail : ' + (tu ? "va" : "allez") + ' sur <a href="' + site + '/ma-galerie" style="color:' + couleur + '">' + nom + '</a>, ' + (tu ? "touche" : "touchez")
+    + ' <b>«&nbsp;Ma&nbsp;galerie&nbsp;»</b> et ' + (tu ? "tape" : "tapez") + ' ces 6 caractères à la suite, sans espace.</p></div>';
+}
+
 /* ---------- suppression ---------- */
 /* Par paquets de 25 en parallele : une galerie de 400 photos, c'est 800
    images a effacer, et le menage planifie n'a que quelques dizaines de
@@ -622,9 +718,11 @@ export function ajouterPhotos(g, { seance, photos }) {
 export async function supprimerGalerie(store, g) {
   const cles = [];
   for (const p of g.photos) cles.push("t-" + g.jeton + "-" + p.id, "v-" + g.jeton + "-" + p.id);
+  for (const id of Object.keys(g.retouchees || {})) cles.push("tr-" + g.jeton + "-" + id, "vr-" + g.jeton + "-" + id);
   for (let i = 0; i < cles.length; i += 25) {
     await Promise.all(cles.slice(i, i + 25).map(k => store.delete(k).catch(() => {})));
   }
+  if (g.code) { try { await store.delete("c-" + g.code); } catch (e) {} }
   try { await store.delete("g-" + g.jeton); } catch (e) {}
   try {
     const idx = (await store.get("galeries", { type: "json" })) || [];
