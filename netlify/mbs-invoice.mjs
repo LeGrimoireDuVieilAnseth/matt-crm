@@ -3,7 +3,7 @@
 // externe : parfait en serverless) et fournit un numero de facture continu.
 import { getStore } from "@netlify/blobs";
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
-import { TARIFS, PRIX_PHOTO_SUPP, PRIX_ALBUM, PRIX_COFFRET, prixPaireDuo, typeLabelFr, OFFRE_MINI, NOM_GAMME } from "./mbs-lib.mjs";
+import { tarifSeance, PRIX_PHOTO_SUPP, PRIX_ALBUM, PRIX_COFFRET, prixPaireDuo, typeLabelFr, OFFRE_MINI, NOM_GAMME, lignesSupplements } from "./mbs-lib.mjs";
 import { prixTirages, nomFinition } from "./mbs-panier.mjs";
 import nodemailer from "nodemailer";
 
@@ -70,14 +70,16 @@ const LIBELLES_SEANCE = {
 export function lignesSeance(md = {}){
   const L = [];
   const paire = String(md.duo || "").split("+");
-  const aD = TARIFS.simple[paire[0]], aN = TARIFS.simple[paire[1]];
+  /* La grille du jour de la commande : vide pour tout ce qui a ete paye avant le 27/12/2026. */
+  const grille = String(md.grille || "");
+  const aD = tarifSeance(paire[0], "grossesse", grille), aN = tarifSeance(paire[1], "naissance", grille);
 
   if (aD && aN) {
     /* Le pack : une ligne par seance, puis la remise en negatif. Un seul
        montant global cacherait la formule choisie pour chacune. */
     L.push({ libelle: "Séance grossesse, formule " + NOM_GAMME[paire[0]], montant: aD });
     L.push({ libelle: "Séance naissance, formule " + NOM_GAMME[paire[1]], montant: aN });
-    const p = prixPaireDuo(paire[0], paire[1], { noel: md.noelPack === "1" });
+    const p = prixPaireDuo(paire[0], paire[1], { noel: md.noelPack === "1", grille });
     if (p && p.noel) {
       L.push({ libelle: "Prix de Noël (100 € de moins par séance)", montant: -p.remise });
     } else if (p && p.remise > 0) L.push({ libelle: "Remise pack 2 séances", montant: -p.remise });
@@ -87,7 +89,7 @@ export function lignesSeance(md = {}){
       montant: OFFRE_MINI.prix
     });
   } else {
-    const base = TARIFS.simple[String(md.gamme || "")];
+    const base = tarifSeance(md.gamme, md.type, grille);
     if (base) L.push({
       libelle: libelleSeance(typeLabelFr(md.type)) + ", formule " + NOM_GAMME[md.gamme],
       montant: base
@@ -126,9 +128,8 @@ export function lignesSeance(md = {}){
   const noel = Number(md.noel) || 0;
   if (noel > 0) L.push({ libelle: "Prix de Noël (100 € de moins)", montant: -noel });
 
-  /* Le supplement d'un dimanche de decembre (13/11/2026), deja compte dans le total. */
-  const dimanche = Number(md.dimanche) || 0;
-  if (dimanche > 0) L.push({ libelle: "Supplément dimanche (studio ouvert exceptionnellement en décembre)", montant: dimanche });
+  /* Les supplements du dimanche et des jumeaux, deja comptes dans le total. */
+  lignesSupplements(md).forEach(l => L.push(l));
 
   const remise = Number(md.remise) || 0;
   if (remise > 0) L.push({

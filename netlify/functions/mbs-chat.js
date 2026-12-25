@@ -12,7 +12,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { getStore } from "@netlify/blobs";
 import { notifyAll } from "../push-lib.mjs";
 import { normBrand, systemFor, idxKey, consKey, BRAND_LABEL, NOEL_CHAT, DECOR_NOEL_CHAT } from "../chat-brands.mjs";
-import { remiseNoelActive, decorNoelActif, themeActif } from "../mbs-lib.mjs";
+import { remiseNoelActive, decorNoelActif, themeActif, grilleDuJour } from "../mbs-lib.mjs";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -211,7 +211,7 @@ export default async (request) => {
   let extra = "";
   try { extra = (await store.get(consKey(conv.brand))) || ""; } catch (e) {}
   /* Les prix de Noel, seulement pendant qu'ils s'appliquent vraiment. */
-  let base = systemFor(conv.brand);
+  let base = systemFor(conv.brand, { grille: grilleDuJour() });
   /* Le decor de Noel du studio, lui, dure jusqu'au 30 decembre : il a son
      propre bloc. L'habillage n'est lu qu'une fois pour les deux. */
   try {

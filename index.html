@@ -6666,7 +6666,7 @@ async function creerBonManuel(){
   }catch(e){ alert("Impossible de charger les formules."); return; }
   if(!offres.length){ alert("Aucune formule disponible."); return; }
 
-  const menu=offres.map((o,i)=>(i+1)+". "+o.nom+" ("+o.prix+" €)").join("\n");
+  const menu=offres.map((o,i)=>(i+1)+". "+o.nom+" ("+o.prix+" €"+(o.prixNaissance&&o.prixNaissance!==o.prix?", naissance "+o.prixNaissance+" €":"")+")").join("\n");
   const rep=prompt("Quelle formule est offerte ?\n\n"+menu+"\n\nTape le numéro :","2");
   if(rep===null) return;
   const offre=offres[parseInt(rep,10)-1];
@@ -6689,7 +6689,7 @@ async function creerBonManuel(){
 
   const acheteur=(prompt("D'où vient ce bon ? (facultatif)\nExemple : bon papier ancien site, geste commercial","Bon honoré par le studio")||"").trim();
 
-  if(!confirm("Créer un bon "+offre.nom+" de "+offre.prix+" € pour "+beneficiaire+" ?\n\nIl sera valable 18 mois et utilisable une seule fois.")) return;
+  if(!confirm("Créer un bon "+offre.nom+" de "+(seance==="naissance"&&offre.prixNaissance||offre.prix)+" € pour "+beneficiaire+" ?\n\nIl sera valable 18 mois et utilisable une seule fois.")) return;
 
   try{
     const r=await fetch(CP_API,{method:"POST",headers:apiHeaders(true),
@@ -8566,7 +8566,7 @@ function effetBlocageHtml(d,deb,fin,journee,dateFin){
     h=touches.length
       ? `Sur le site, ${periode?"chaque jour de la période":"ce jour-là"}, <b>plus de réservation à ${touches.map(t=>hhmmAgenda(minutesAgenda(t))).join(" ni à ")}</b>${touches.length<MBS_SLOTS.length?" ; "+MBS_SLOTS.filter(t=>touches.indexOf(t)<0).map(t=>hhmmAgenda(minutesAgenda(t))).join(" et ")+" reste"+(MBS_SLOTS.length-touches.length>1?"nt":"")+" ouvert"+(MBS_SLOTS.length-touches.length>1?"s":""):""}.`
       : `Aucun créneau du site n'est touché (${MBS_SLOTS.map(t=>hhmmAgenda(minutesAgenda(t))).join(", ")} restent ouverts) : ce blocage te sert de repère dans l'agenda.`;
-    if(!periode&&x.getDay()===0) h+=` Le site n'ouvre le dimanche qu'en décembre.`;
+    if(!SUPPLEMENTS_EN_LIGNE&&!periode&&x.getDay()===0) h+=` Le site n'ouvre le dimanche qu'en décembre.`;
   }
   // une seance deja posee sur la plage : on le dit, le blocage ne l'annule pas
   const jours=periode?(()=>{ const l=[]; for(let j=d;j<=dateFin;j=addDays(j,1)) l.push(j); return l; })():[d];
@@ -9196,14 +9196,14 @@ function prixLienResa(){
   const c=choixLienResa(), grille=prixGrilleLienResa();
   if(!noelLienResa()) return grille;
   return c.seance==="duo"
-    ? formuleParCle(c.gammes.grossesse).prix+formuleParCle(c.gammes.naissance).prix-2*REMISE_NOEL_CRM.montant
+    ? prixFormule(formuleParCle(c.gammes.grossesse),"grossesse")+prixFormule(formuleParCle(c.gammes.naissance),"naissance")-2*REMISE_NOEL_CRM.montant+(document.getElementById("lrPrix").checked && jumeauxLienResa()?JUMEAUX_CRM:0)
     : grille-REMISE_NOEL_CRM.montant;
 }
 function openLienResa(){
   /* Les formules VENDUES : le Mini-shoot a remplace l'Essentielle (30/11/2026). */
   const opt=(id,choisi)=>["minishoot","confort","prestige"].map(k=>{
     const f=formuleParCle(k);
-    return `<option value="${k}"${k===choisi?" selected":""}>${esc(f.nom)} (${f.prix} €)</option>`;
+    return `<option value="${k}"${k===choisi?" selected":""}>${esc(f.nom)} (${prixFormule(f,id==="lrDuoN"?"naissance":"grossesse")} €)</option>`;
   }).join("");
   openModal(`<h2>Lien de réservation</h2>
     <div style="font-size:13.5px;color:var(--ink-2);line-height:1.55;margin-bottom:14px">
@@ -9224,6 +9224,8 @@ function openLienResa(){
         <div class="field" style="flex:1"><label>Montant final (€)</label><input id="lrTotal" type="number" inputmode="numeric" min="1" step="1" oninput="majLienResa()"></div>
         <div class="field" style="flex:1"><label>Acompte (€)</label><input id="lrAcompte" type="number" inputmode="numeric" min="1" step="1" oninput="majLienResa()"></div>
       </div>
+      <label id="lrJumBloc" style="display:none;gap:9px;align-items:flex-start;font-size:14px;margin:0 0 12px;cursor:pointer">
+        <input type="checkbox" id="lrJum" onchange="basculerJumeauxResa()" style="width:auto;margin-top:3px"><span><b>Des jumeaux, déjà comptés dans ce prix</b><br><span style="font-size:12.5px;color:var(--ink-3);line-height:1.45">Sans cocher, sa page lui demande « un bébé ou des jumeaux ? » et ajoute 100 € au solde pour des jumeaux.</span></span></label>
       <div class="field"><label>Son prénom (facultatif)</label><input id="lrPrenom" autocomplete="off" placeholder="Julie" oninput="majLienResa()"></div>
       <button class="btn wide" id="lrCreer" onclick="creerLienSurMesure()">Créer le lien à ce prix</button>
       <div style="font-size:12px;color:var(--ink-3);line-height:1.5;margin:6px 0 14px">Elle verra ces montants sur une page à elle (et non sur le site), qui ne sert qu'une fois et reste valable 60 jours. Le prix est gardé sur le serveur : personne ne peut le changer.</div>
@@ -9311,11 +9313,27 @@ function choixLienResa(){
 function signatureLienResa(){
   return JSON.stringify({ ...choixLienResa(), total:Math.round(Number(document.getElementById("lrTotal").value)||0),
     acompte:Math.round(Number(document.getElementById("lrAcompte").value)||0),
-    prenom:document.getElementById("lrPrenom").value.trim() });
+    prenom:document.getElementById("lrPrenom").value.trim(), jumeaux:jumeauxLienResa() });
+}
+/* Des jumeaux deja comptes dans le prix convenu (25/12/2026) : naissance, bebe ou pack. Le meme supplement que
+   JUMEAUX dans mbs-lib.mjs : il s'ajoute au tarif de depart (le prix barre, et le plafond du montant final). */
+const JUMEAUX_CRM=100;
+/* L'interrupteur des supplements (jumeaux, dimanches de 2027) : le meme que SUPPLEMENTS_EN_LIGNE dans mbs-lib.mjs. */
+const SUPPLEMENTS_EN_LIGNE=false;
+function jumeauxLienResa(){
+  return SUPPLEMENTS_EN_LIGNE && ["naissance","bebe","duo"].includes(document.getElementById("lrSeance").value) && document.getElementById("lrJum").checked;
 }
 function prixGrilleLienResa(){
   const c=choixLienResa();
-  return c.seance==="duo" ? formuleParCle("duo-"+c.gammes.grossesse+"-"+c.gammes.naissance).prix : formuleParCle(c.gamme).prix;
+  return prixFormule(formuleParCle(c.seance==="duo" ? "duo-"+c.gammes.grossesse+"-"+c.gammes.naissance : c.gamme), c.seance)
+    + (document.getElementById("lrPrix").checked && jumeauxLienResa() ? JUMEAUX_CRM : 0);
+}
+/* Cocher « Des jumeaux » : si le montant est encore celui de la formule, il prend
+   les 100 euros. Un prix deja tape par Matt, lui, ne bouge jamais. */
+function basculerJumeauxResa(){
+  const t=document.getElementById("lrTotal"), nouveau=prixLienResa();
+  if(Number(t.value)===nouveau+(jumeauxLienResa()?-JUMEAUX_CRM:JUMEAUX_CRM)) t.value=nouveau;
+  majLienResa();
 }
 function basculerPrixResa(){
   const on=document.getElementById("lrPrix").checked;
@@ -9328,7 +9346,7 @@ function basculerPrixResa(){
   if(on && !document.getElementById("lrTotal").value){
     const p=prixLienResa();   // pendant Noel, on part du prix de Noel
     document.getElementById("lrTotal").value=p;
-    document.getElementById("lrAcompte").value=p>=590?190:90;
+    document.getElementById("lrAcompte").value=acomptePour(p);
   }
   majLienResa(true);
 }
@@ -9337,13 +9355,13 @@ async function creerLienSurMesure(){
   const total=Math.round(Number(document.getElementById("lrTotal").value)||0);
   const acompte=Math.round(Number(document.getElementById("lrAcompte").value)||0);
   const plein=prixGrilleLienResa();
-  if(!(total>=1 && total<=plein)){ alert("Le montant final doit être compris entre 1 € et le tarif de la formule ("+plein+" €)."); return; }
+  if(!(total>=1 && total<=plein)){ alert("Le montant final doit être compris entre 1 € et le tarif de la formule"+(jumeauxLienResa()?", supplément jumeaux compris":"")+" ("+plein+" €)."); return; }
   if(!(acompte>=1 && acompte<=total)){ alert("L'acompte doit être compris entre 1 € et le montant final ("+total+" €)."); return; }
   if(!CLOUD){ alert("Disponible seulement en ligne : le prix est gardé sur le serveur."); return; }
   const b=document.getElementById("lrCreer"); b.disabled=true; b.textContent="Création...";
   const sig=signatureLienResa();
   try{
-    const r=await fetch(CP_API,{method:"POST",headers:apiHeaders(true),body:JSON.stringify({ action:"surmesure-creer", ...c, total, acompte,
+    const r=await fetch(CP_API,{method:"POST",headers:apiHeaders(true),body:JSON.stringify({ action:"surmesure-creer", ...c, total, acompte, jumeaux:jumeauxLienResa(),
       beneficiaire:document.getElementById("lrPrenom").value.trim() })});
     if(r.status===401){ handleUnauthorized(); return; }
     const j=await r.json();
@@ -9367,31 +9385,34 @@ function majLienResa(premier){
   if(duo){
     const g=document.getElementById("lrDuoG").value, n=document.getElementById("lrDuoN").value;
     lien=SITE_MBS+"/?seance=duo&grossesse="+g+"&naissance="+n;
-    prix=formuleParCle("duo-"+g+"-"+n).prix;
+    prix=prixFormule(formuleParCle("duo-"+g+"-"+n));
     quoi="votre pack grossesse + naissance (grossesse en formule "+formuleParCle(g).nom+", naissance en formule "+formuleParCle(n).nom+")";
     titre="Pack grossesse + naissance : grossesse en "+formuleParCle(g).nom+", naissance en "+formuleParCle(n).nom;
     quand="la date et l'heure de votre séance grossesse (la séance naissance se cale plus tard)";
   } else {
     const f=document.getElementById("lrFormule").value;
     lien=SITE_MBS+"/?seance="+seance+"&formule="+f;
-    prix=formuleParCle(f).prix;
+    prix=prixFormule(formuleParCle(f),seance);
     const mot={grossesse:"grossesse",naissance:"naissance",bebe:"bébé"}[seance];
     quoi="votre séance "+mot+" (formule "+formuleParCle(f).nom+")";
     titre="Séance "+mot+", formule "+formuleParCle(f).nom;
   }
   /* Pendant Noel, les prix de Noel, et l'acompte calcule dessus, comme le
      serveur. Les listes de formules annoncent aussi le prix de Noel. */
-  const noel=noelLienResa(), grille=prix;
+  const jum=document.getElementById("lrJumBloc");
+  if(jum) jum.style.display=SUPPLEMENTS_EN_LIGNE && ["naissance","bebe","duo"].includes(seance)?"flex":"none";
+  const noel=noelLienResa(), jumPrix=document.getElementById("lrPrix").checked && jumeauxLienResa();
+  const grille=prix+(jumPrix?JUMEAUX_CRM:0);
   if(noel) prix=prixLienResa();
   ["lrFormule","lrDuoG","lrDuoN"].forEach(id=>{
     const s=document.getElementById(id);
     if(s) Array.from(s.options).forEach(o=>{
-      const f=formuleParCle(o.value);
-      o.textContent=f.nom+" ("+(noel?(f.prix-REMISE_NOEL_CRM.montant)+" €, prix de Noël":f.prix+" €")+")";
+      const f=formuleParCle(o.value), p=prixFormule(f,id==="lrDuoN"?"naissance":id==="lrDuoG"?"grossesse":seance);
+      o.textContent=f.nom+" ("+(noel?(p-REMISE_NOEL_CRM.montant)+" €, prix de Noël":p+" €")+")";
     });
   });
-  /* Meme regle que le site et le serveur (acompteFor) : 190 euros des 590. */
-  let acompte=prix>=590?190:90;
+  /* Meme regle que le site et le serveur (acompteFor). */
+  let acompte=acomptePour(prix);
   /* Le prix sur mesure : le lien vient du serveur (creerLienSurMesure),
      qui garde les montants. Tant qu'il n'est pas cree, ou si Matt change
      quoi que ce soit apres, il n'y a pas de lien a envoyer. */
@@ -9409,6 +9430,7 @@ function majLienResa(premier){
     /* Un prix convenu ne prend pas les 100 euros de Noel en plus : au-dessus
        du prix de Noel, le lien simple lui couterait moins cher. */
     if(noel && total>prix) sousTitre+=`<div style="font-size:12px;color:var(--danger);margin-top:6px">Pendant Noël, le lien simple est déjà à ${prix} € : un prix convenu plus haut lui coûterait plus cher.</div>`;
+    if(jumPrix) sousTitre+=" Jumeaux compris.";
     quoi+=", au tarif convenu de "+total+" €";
     acompte=ac;
     const cr=document.getElementById("lrCreer");
@@ -11644,6 +11666,25 @@ async function rattraperSoldesRegles(liste){
    ici ("ancien") : des clientes l'ont reservee ou recue en bon cadeau, et
    Matt doit pouvoir leur proposer un complement sans leur revendre ce
    qu'elles ont deja. A garder identique a TARIFS dans mbs-lib.mjs. */
+/* LA GRILLE 2027 (25/12/2026, demande de Matt) : elle remplace TOUTE SEULE les prix ci-dessous le 27 decembre 2026 a
+   0 h. Grossesse et bebe 190/290/390, naissance 250/350/450, pack = la somme moins 60 euros, acompte de 190 euros des
+   580. A garder identique a GRILLE_2027 dans netlify/mbs-lib.mjs, qui seul decide du prix demande. */
+const GRILLE_2027 = {
+  debut:Date.UTC(2026,11,26,23,0,0),
+  autres:{ minishoot:190, essentielle:190, confort:290, prestige:390 },
+  naissance:{ minishoot:250, essentielle:250, confort:350, prestige:450 },
+  remisePack:60, seuilAcompte:580
+};
+const grille2027=()=>Date.now()>=GRILLE_2027.debut;
+/* Le prix d'une formule (une seance selon son type, ou un pack), a la grille du jour. */
+function prixFormule(f,type){
+  if(!f) return 0;
+  if(!grille2027()) return f.prix;
+  if(f.paire) return GRILLE_2027.autres[f.paire.grossesse]+GRILLE_2027.naissance[f.paire.naissance]-GRILLE_2027.remisePack;
+  return (type==="naissance"?GRILLE_2027.naissance:GRILLE_2027.autres)[f.cle];
+}
+const acomptePour=t=>t>=(grille2027()?GRILLE_2027.seuilAcompte:590)?190:90;
+/* "prix" : les prix d'avant le 27/12/2026. On passe TOUJOURS par prixFormule. */
 const LIEN_FORMULES = [
   { cle:"minishoot",    nom:"Mini-shoot",    prix:290, duo:false, retouchees:5,  brutes:false },
   { cle:"confort",      nom:"Confort",       prix:390, duo:false, retouchees:15, brutes:true },
@@ -11878,7 +11919,7 @@ function propositionsPour(cleActuelle,typeSeance){
   const out=[];
   if(de){
     LIEN_FORMULES.forEach(vers=>{
-      if(vers.prix<=de.prix) return;              /* on ne descend pas en gamme */
+      if(prixFormule(vers,typeSeance)<=prixFormule(de,typeSeance)) return;   /* on ne descend pas en gamme */
       if(de.duo && !vers.duo) return;             /* un duo ne redevient pas simple */
       /* L'ancienne Essentielle ne se vend plus (30/11/2026) : on ne la
          propose a personne. Seule exception, le pack qui GARDE celle qu'une
@@ -11933,7 +11974,7 @@ function propositionsPour(cleActuelle,typeSeance){
       out.push({
         cle:vers.cle, groupe: estDuo?"duo":"gamme",
         titre:titre,
-        montant:vers.prix-de.prix,
+        montant:prixFormule(vers,typeSeance)-prixFormule(de,typeSeance),
         gains:gainsEntre(de,vers),
         phrase:phraseCourte(de,vers),
         argumentSeul:argumentEntre(de,vers),
@@ -12046,9 +12087,14 @@ function formuleDevinee(c){
   for(const f of LIEN_FORMULES){ if(t.includes(f.nom.toLowerCase())) return f.cle; }
   /* Par le prix, en dernier recours. Quand une formule d'aujourd'hui et une
      ancienne ont le meme prix, on ne devine pas : Matt choisit. */
-  const parPrix=LIEN_FORMULES.filter(f=>f.prix===montant);
-  if(parPrix.some(f=>f.ancien)&&parPrix.some(f=>!f.ancien)) return "";
-  return parPrix.length?parPrix[0].cle:"";
+  /* Depuis la grille 2027, un meme montant peut dire deux formules : 290 euros,
+     c'est un Mini-shoot de novembre ou une Confort de janvier. On compare aux
+     deux grilles, et on ne devine que si une seule formule repond. */
+  const possibles=f=>[f.prix].concat(f.paire
+    ? [GRILLE_2027.autres[f.paire.grossesse]+GRILLE_2027.naissance[f.paire.naissance]-GRILLE_2027.remisePack]
+    : [GRILLE_2027.autres[f.cle],GRILLE_2027.naissance[f.cle]]);
+  const parPrix=LIEN_FORMULES.filter(f=>possibles(f).includes(montant));
+  return parPrix.length===1?parPrix[0].cle:"";
 }
 
 /* ---------- la fenetre ---------- */
@@ -12082,7 +12128,7 @@ function creerLienPaiement(clientId){
     <div class="field"><label>Ce qu'elle a déjà pris</label>
       <select id="lpDe" onchange="lienRefaireChoix('${c.id}')">
         <option value="">Je ne sais pas / autre</option>
-        ${LIEN_FORMULES.map(f=>`<option value="${f.cle}" ${devinee===f.cle?"selected":""}>${f.nom}${f.cle==="minishoot"?" (sans les brutes)":f.cle==="essentielle"?" (ancienne, avec les brutes)":""} · ${f.prix} €</option>`).join("")}
+        ${LIEN_FORMULES.map(f=>`<option value="${f.cle}" ${devinee===f.cle?"selected":""}>${f.nom}${f.cle==="minishoot"?" (sans les brutes)":f.cle==="essentielle"?" (ancienne, avec les brutes)":""} · ${prixFormule(f,type)} €</option>`).join("")}
       </select>
       ${devinee?`<div class="hint">Deviné d'après son paiement. Corrige si c'est faux.</div>`:""}
     </div>

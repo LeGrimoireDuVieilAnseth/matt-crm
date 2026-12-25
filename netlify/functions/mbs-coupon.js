@@ -42,8 +42,9 @@ export default async (request) => {
     if (c.kind !== "surmesure") { await noterEchec("codes", request, LIMITE_CODES); return json({ ok: true, valide: false, message: reasonLabel("inconnu") }); }
     return json({ ok: true, valide: true, seance: c.seance, gamme: c.gamme, gammes: c.gammes,
                   total: c.total, acompte: c.acompte, plein: c.plein || c.total,
+                  jumeaux: !!c.jumeaux,   // deja comptes dans ce prix : la page ne pose pas la question
                   /* l'acompte qu'elle aurait paye sans le geste, pour comparer */
-                  acompteNormal: acompteFor(c.plein || c.total),
+                  acompteNormal: acompteFor(c.plein || c.total, c.grille || ""),
                   prenom: String(c.beneficiaire || "").split(/\s+/)[0] || "", expiresAt: c.expiresAt });
   }
   if (request.method !== "POST") return json({ ok: false, error: "method" }, 405);

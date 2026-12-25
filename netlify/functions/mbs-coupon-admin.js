@@ -15,7 +15,7 @@
 import { couponStore, makeCode, prettyCode, prettyGift, normalizeCode, COUPON_AMOUNT,
          createGiftCoupon, createResaCoupon, createSurMesureCoupon, offreCadeau, GIFT_OFFRES, styleValide } from "../mbs-coupons.mjs";
 import { htmlBonCadeau, htmlBonCorrige, SEANCE_TXT } from "../mbs-bon-mail.mjs";
-import { typeConnu, prixSeance, GAMMES_DUO } from "../mbs-lib.mjs";
+import { typeConnu, prixSeance, prixBon, grilleDuJour, GAMMES_DUO, jumeauxPossible, JUMEAUX } from "../mbs-lib.mjs";
 import { sendMail } from "../mbs-mail.mjs";
 import { cleCRM, statutRefus, MESSAGE_TROP_CRM } from "../mbs-garde.mjs";
 
@@ -96,7 +96,8 @@ export default async (request) => {
       /* Les anciens packs restent valides pour les bons deja vendus, mais
          n'ont plus a etre proposes : le menu serait deux fois plus long
          pour trois formules qui ne se vendent plus. */
-      return json({ ok: true, offres: GIFT_OFFRES.filter(o => !o.ancien) });
+      return json({ ok: true, offres: GIFT_OFFRES.filter(o => !o.ancien)
+        .map(o => ({ ...o, prix: prixBon(o, "grossesse"), prixNaissance: prixBon(o, "naissance") })) });
     }
     if (url.searchParams.get("lots")) {
       let lots = [];
@@ -261,10 +262,11 @@ export default async (request) => {
     const beneficiaire = String(body.beneficiaire || "").trim().slice(0, 80);
     if (!beneficiaire) return json({ ok: false, error: "beneficiaire" }, 400);
 
+    const seanceBon = offre.duo ? "duo" : (typeConnu(body.seance) && body.seance !== "duo" ? body.seance : "grossesse");
     const coupon = await createGiftCoupon(store, {
-      amount: offre.prix,
+      amount: prixBon(offre, seanceBon),
       formule: offre.nom,
-      seance: offre.duo ? "duo" : (typeConnu(body.seance) ? body.seance : "grossesse"),
+      seance: seanceBon,
       style: "creme",
       acheteur: { nom: String(body.acheteur || "Bon honoré par le studio").trim().slice(0, 80), email: "" },
       beneficiaire,
@@ -287,24 +289,28 @@ export default async (request) => {
     const seance = String(body.seance || "");
     if (!typeConnu(seance)) return json({ ok: false, error: "seance", message: "Séance non reconnue." }, 400);
     let gamme = "", gammes = null, plein = null;
+    const grille = grilleDuJour();
     if (seance === "duo") {
       const g = String((body.gammes || {}).grossesse || ""), n = String((body.gammes || {}).naissance || "");
       if (!GAMMES_DUO.includes(g) || !GAMMES_DUO.includes(n)) return json({ ok: false, error: "formule", message: "Formule non reconnue." }, 400);
       gammes = { grossesse: g, naissance: n };
-      plein = prixSeance({ section: "duo", gammes });
+      plein = prixSeance({ section: "duo", gammes, grille });
     } else {
       gamme = String(body.gamme || "");
       if (!GAMMES_DUO.includes(gamme)) return json({ ok: false, error: "formule", message: "Formule non reconnue." }, 400);
-      plein = prixSeance({ section: "simple", gamme });
+      plein = prixSeance({ section: "simple", type: seance, gamme, grille });
     }
     if (!plein) return json({ ok: false, error: "formule", message: "Formule non reconnue." }, 400);
+    /* Des jumeaux, deja comptes dans le prix de Matt : le tarif de depart monte d'autant (25/12/2026). */
+    const jumeaux = body.jumeaux === true && jumeauxPossible(seance);
+    if (jumeaux) plein += JUMEAUX.supplement;
     const total = Math.round(Number(body.total)), acompte = Math.round(Number(body.acompte));
     if (!(total >= 1 && total <= plein))
       return json({ ok: false, error: "total", message: "Le montant final doit être compris entre 1 € et le tarif de la formule (" + plein + " €)." }, 400);
     if (!(acompte >= 1 && acompte <= total))
       return json({ ok: false, error: "acompte", message: "L'acompte doit être compris entre 1 € et le montant final (" + total + " €)." }, 400);
     const coupon = await createSurMesureCoupon(store, {
-      seance, gamme, gammes, total, acompte, plein,
+      seance, gamme, gammes, total, acompte, plein, jumeaux, grille,
       beneficiaire: String(body.beneficiaire || "").trim().slice(0, 80)
     });
     if (!coupon) return json({ ok: false, error: "code" }, 500);

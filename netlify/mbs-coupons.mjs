@@ -84,7 +84,7 @@ export function discountFor(total, amount = COUPON_AMOUNT, kind = "promo") {
    amount: 0 : si quelqu'un le tape comme code promo sur la page normale,
    il ne vaut rien (mbs-coupon et mbs-checkout le reconnaissent a part). */
 export const SURMESURE_VALIDITE_JOURS = 60;
-export async function createSurMesureCoupon(store, { seance, gamme, gammes, total, acompte, plein, beneficiaire, now = Date.now() }) {
+export async function createSurMesureCoupon(store, { seance, gamme, gammes, total, acompte, plein, beneficiaire, jumeaux = false, grille = "", now = Date.now() }) {
   let code = "";
   for (let i = 0; i < 8; i++) {
     const essai = makeCode(10);
@@ -96,6 +96,10 @@ export async function createSurMesureCoupon(store, { seance, gamme, gammes, tota
     code, kind: "surmesure", amount: 0,
     seance, gamme: gamme || "", gammes: gammes || null,
     total, acompte, plein, beneficiaire: beneficiaire || "",
+    /* des jumeaux, deja comptes dans le prix convenu (25/12/2026) : la page ne pose plus la question */
+    jumeaux: !!jumeaux,
+    /* la grille de prix du jour (GRILLE_2027, mbs-lib) : la facture se refait avec elle */
+    grille: String(grille || ""),
     expiresAt: now + SURMESURE_VALIDITE_JOURS * 86400000, createdAt: now,
     usedAt: 0, sessionId: "", reservedUntil: 0, disabled: false
   };
@@ -160,7 +164,10 @@ export const GIFT_VALIDITE_MOIS = 18;
 /* Les offres achetables en bon cadeau : exactement les formules du site,
    puisque l'acheteur choisit sa formule dans le configurateur avant de
    cliquer sur "Offrir un bon cadeau". Le prix vient TOUJOURS d'ici, jamais
-   du navigateur. Doit rester identique a OFFRES_CADEAU de js/bon.js. */
+   du navigateur. Doit rester identique a OFFRES_CADEAU de js/bon.js.
+   LES PRIX ECRITS ICI SONT CEUX D'AVANT LE 27/12/2026. Le prix reellement
+   demande est calcule par prixBon (mbs-lib.mjs) : il depend du jour et du
+   type de seance (une naissance est plus chere depuis la grille 2027). */
 export const GIFT_OFFRES = [
   /* Le Mini-shoot (30/11/2026) : la premiere formule, SANS les photos brutes.
      Il remplace l'Essentielle, qui reste valide ("ancien") pour les bons deja

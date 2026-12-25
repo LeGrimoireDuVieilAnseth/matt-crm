@@ -4,7 +4,7 @@
 // confirmee dans le CRM (client + seance + paiement, brand "mybabyshoot"),
 // libere le verrou, notifie Matt et envoie l'email de confirmation au client.
 import Stripe from "stripe";
-import { crmStore, loadData, pruneLocks, uid, typeLabelFr, PLACE, BRAND, dimancheOuvert, quiOccupeDimanche, NOM_GAMME, PRECISION_GAMME } from "../mbs-lib.mjs";
+import { crmStore, loadData, pruneLocks, uid, typeLabelFr, PLACE, BRAND, dimancheDecembre, quiOccupeDimanche, lignesSupplements, nomSupplements, NOM_GAMME, PRECISION_GAMME } from "../mbs-lib.mjs";
 import { confirmerReservationBon } from "../mbs-resa-bon.mjs";
 import { marqueDe } from "../marques.mjs";
 import { FORMATION, codePourVente, enregistrerVente, afficherCode } from "../mlp-formation.mjs";
@@ -74,6 +74,8 @@ async function sendClientEmail(m){
     "<li><b>Séance :</b> " + typeLabelFr(m.type) + "</li>" +
     "<li><b>Date :</b> " + frDate(m.date) + " à " + m.time + "</li>" +
     "<li><b>Lieu :</b> " + (m.lieu ? m.lieu + " (séance en extérieur)" : PLACE) + "</li>" +
+    /* les supplements (dimanche, jumeaux) sont deja dans ces montants : on le dit */
+    (m.supplements || []).map(l => "<li><b>" + l.libelle + " :</b> " + l.montant + " €, " + (toutRegle ? "réglé" : "compris dans le solde") + "</li>").join("") +
     (toutRegle
       ? "<li><b>Séance réglée :</b> " + m.total + " €</li>" +
         "<li><b>À régler le jour de la séance :</b> rien, tout est payé</li>"
@@ -903,7 +905,8 @@ async function traiterAbandon(session, md) {
   const nomComplet = [prenom, nom].filter(Boolean).join(" ").trim() || "Prospect";
   const ligne = "Réservation commencée le " + new Date(now).toLocaleDateString("fr-FR")
     + " (" + typeLbl + " le " + frDate(md.date) + " à " + md.time + ", " + (md.total || "?") + " €) mais paiement non finalisé."
-    + (md.supplementSeul === "1" ? " Séance avec bon cadeau ou code, un dimanche de décembre : seul le supplément de " + (md.dimanche || "50") + " € restait à régler." : "");
+    + (Number(md.jumeaux) > 0 ? " JUMEAUX." : "")
+    + (md.supplementSeul === "1" ? " Séance avec bon cadeau ou code : il ne restait à régler que " + (md.total || "?") + " € (" + nomSupplements(md).toLowerCase() + ")." : "");
 
   // fiche existante (meme email ou meme telephone) sinon nouveau prospect
   const dup = (data.clients || []).find(c =>
@@ -1055,20 +1058,20 @@ export default async (request) => {
   const now = Date.now();
   pruneLocks(data, now);
 
-  /* Bon cadeau ou code de seconde seance un DIMANCHE DE DECEMBRE (13/11/2026) : seul le supplement de 50 euros est
-     passe par Stripe. La reservation s'enregistre comme une reservation avec bon (mbs-resa-bon.mjs, la meme que sans
+  /* Bon cadeau ou code de seconde seance, avec un supplement (dimanche, jumeaux) : lui seul est passe par Stripe. La
+     reservation s'enregistre comme une reservation avec bon (mbs-resa-bon.mjs, la meme que sans
      paiement), avec en plus la ligne de paiement et la facture du supplement. */
   if (md.supplementSeul === "1") {
-    const montant = Number(md.total) || Number(md.dimanche) || 0;
+    const montant = Number(md.total) || 0;
     const nomC = [md.prenom, md.nom].filter(Boolean).join(" ").trim() || "Client Mybabyshoot";
     let facture = null;
     try {
       const numero = await nextInvoiceNumber(), dateStr = new Date(now).toLocaleDateString("fr-FR");
       const pdf = await makeFinalInvoicePdf({ number: numero, dateStr, client: { name: nomC, email: md.email || "" },
         typeLabel: typeLabelFr(md.type), seanceDateFr: frDate(md.date), total: montant, acompte: 0,
-        lignes: [{ libelle: "Supplément dimanche (studio ouvert exceptionnellement en décembre)", montant }] });
+        lignes: lignesSupplements(md) });
       await saveInvoice({ number: numero, kind: "solde", pdf, client: { name: nomC, email: md.email || "" }, montant, dateStr,
-        detail: "Supplément dimanche, séance " + typeLabelFr(md.type) + " du " + frDate(md.date) + " a " + md.time });
+        detail: nomSupplements(md) + ", séance " + typeLabelFr(md.type) + " du " + frDate(md.date) + " a " + md.time });
       facture = { numero, pdf };
     } catch (e) { /* non bloquant : une facture ratee ne doit pas casser la reservation */ }
     await confirmerReservationBon({ store, lockId: md.lockId, now, md, supplement: { montant, session: session.id, facture } });
@@ -1153,7 +1156,7 @@ export default async (request) => {
      tard peut tomber sur un creneau deja vendu. On ne refuse pas son
      argent, Stripe l'a pris ; on enregistre et on previent. */
   /* Un dimanche de decembre, seances habituelles et mini-shoots se partagent la journee : on cherche ce qui CHEVAUCHE. */
-  const dejaPrise = dimancheOuvert(date) ? quiOccupeDimanche(data, date, time, md.gamme === "mini") : data.seances.find(x =>
+  const dejaPrise = dimancheDecembre(date) ? quiOccupeDimanche(data, date, time, md.gamme === "mini") : data.seances.find(x =>
     x.brand === BRAND && x.date === date && x.time === time && x.status !== "Annulee");
   const autreNom = dejaPrise
     ? ((data.clients.find(c => c.id === dejaPrise.clientId) || {}).name || "une autre cliente")
@@ -1172,7 +1175,8 @@ export default async (request) => {
       + "Réservation en ligne. " + (duoTexte ? duoTexte + " " : "") + (formuleTexte ? formuleTexte + " " : "")
       + (md.noel ? "Prix de Noël : -" + md.noel + " € déjà déduits. " : "")
       + (md.noelPack ? "Pack aux prix de Noël (100 € de moins par séance). " : "")
-      + (md.dimanche ? "Séance un dimanche de décembre : supplément de " + md.dimanche + " € compris dans le total" + (toutRegle ? ", déjà réglé. " : ", à régler avec le solde. ") : "")
+      + (Number(md.jumeaux) > 0 ? "JUMEAUX : supplément de " + md.jumeaux + " € compris dans le total" + (toutRegle ? ", déjà réglé. " : ", à régler avec le solde. ") : "")
+      + (Number(md.dimanche) > 0 ? "Séance un dimanche : supplément de " + md.dimanche + " € compris dans le total" + (toutRegle ? ", déjà réglé. " : ", à régler avec le solde. ") : "")
       + "Total séance " + total + " €, "
       + (toutRegle ? "réglée intégralement, rien à encaisser le jour J." : "acompte " + acompte + " € encaissé.")
       + (md.lieuExt ? " SÉANCE EN EXTÉRIEUR à " + md.lieuExt
@@ -1193,7 +1197,7 @@ export default async (request) => {
     date: new Date(now).toISOString().slice(0, 10), dueDate: date,
     notes: (toutRegle ? "Totalité réglée en ligne via Stripe, rien à encaisser le jour J." : "Réglé en ligne via Stripe.")
       + (md.noel ? " Prix de Noël (-" + md.noel + " €)." : "")
-      + (md.dimanche ? " Supplément dimanche " + md.dimanche + " € compris dans le total." : "")
+      + lignesSupplements(md).map(l => " " + l.libelle + " " + l.montant + " € compris dans le total.").join("")
       + (md.coupon ? (md.kind === "surmesure"
           ? " Prix convenu par lien de réservation : " + md.total + " € au lieu de " + md.totalPlein + " €, acompte " + md.acompte + " €."
           : " Code promo " + prettyCode(md.coupon) + " : -" + md.remise + " € (total plein " + md.totalPlein + " €).") : "")
@@ -1304,7 +1308,7 @@ export default async (request) => {
     await notifyAll(
       "Nouvelle réservation Mybabyshoot",
       name + " · " + typeLbl + " le " + frDate(date) + " à " + time + " · acompte " + acompte + " €"
-        + (md.lieuExt ? " · EXTÉRIEUR " + md.lieuExt : ""),
+        + (Number(md.jumeaux) > 0 ? " · JUMEAUX" : "") + (md.lieuExt ? " · EXTÉRIEUR " + md.lieuExt : ""),
       "/"
     );
   } catch (e) { /* non bloquant */ }
@@ -1339,7 +1343,7 @@ export default async (request) => {
   } catch (e) { /* non bloquant : une facture ratee ne doit pas casser la reservation */ }
 
   // Email de confirmation au client (+ facture jointe, copie a Matt). Best effort.
-  await sendClientEmail({ prenom, email, type, date, time, acompte, total, invNum, invPdf, integral: toutRegle, lieu: md.lieuExt || "" });
+  await sendClientEmail({ prenom, email, type, date, time, acompte, total, invNum, invPdf, integral: toutRegle, lieu: md.lieuExt || "", supplements: lignesSupplements(md) });
 
   return new Response(JSON.stringify({ received: true, booked: true }), { status: 200 });
 };

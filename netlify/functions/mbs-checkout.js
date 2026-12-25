@@ -6,8 +6,8 @@
 import Stripe from "stripe";
 import {
   crmStore, loadData, pruneLocks, isFree, isValidSlot, creneauMiniValide, miniLibre,
-  acompteFor, typeLabelFr, typeConnu, prixSeance, GAMMES_DUO, LOCK_TTL_MS, COUPON_TTL_MS,
-  OFFRE_MINI, REMISE_NOEL, remiseNoelActive, supplementDimanche, uid
+  acompteFor, grilleDuJour, todayISOParis, typeLabelFr, typeConnu, prixSeance, GAMMES_DUO, LOCK_TTL_MS, COUPON_TTL_MS,
+  OFFRE_MINI, REMISE_NOEL, remiseNoelActive, supplementDimanche, supplementJumeaux, nomSupplements, JUMEAUX, uid
 } from "../mbs-lib.mjs";
 import { confirmerReservationBon } from "../mbs-resa-bon.mjs";
 import { prixTirages, finitionPropre } from "../mbs-panier.mjs";
@@ -33,7 +33,7 @@ function frDate(iso) {
 }
 
 /* La reservation reglee par un bon cadeau ou un code (rien a payer en ligne) vit dans mbs-resa-bon.mjs depuis le
-   13/11/2026 : le webhook l'utilise aussi, quand la cliente a regle le supplement d'un dimanche de decembre. */
+   13/11/2026 : le webhook l'utilise aussi, quand la cliente a regle un supplement (dimanche, jumeaux). */
 
 export default async (request) => {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
@@ -109,13 +109,16 @@ export default async (request) => {
      Une reservation avec un bon cadeau seul ne passe pas par le
      configurateur, sa formule vient du bon et non du navigateur. */
   let total = 0, affiche = null, remiseNoel = 0, packNoel = false;
+  /* Une seule lecture du jour : a minuit, le 27 decembre, la grille et l'offre de Noel changent ensemble. */
+  const jour = todayISOParis();
+  let grille = grilleDuJour(jour);
   /* Un lien a prix convenu (reserver.html) n'envoie pas de formule : elle
      est dans le code, comme pour un bon cadeau. */
   if (!body.giftOnly && !body.surMesure) {
     /* Le pack aux prix de Noel pendant l'offre. */
-    packNoel = body.section === "duo" && !!body.gammes && await remiseNoelActive();
+    packNoel = body.section === "duo" && !!body.gammes && await remiseNoelActive({ jour });
     const calcule = prixSeance({
-      section: body.section, gamme: body.gamme, gammes: body.gammes,
+      section: body.section, type, gamme: body.gamme, gammes: body.gammes, grille,
       photos: body.photos, album: body.album, coffret: body.coffret, tirages: body.tirages, noel: packNoel
     });
     if (calcule === null) {
@@ -124,7 +127,7 @@ export default async (request) => {
     }
     /* Les -100 euros de Noel : seance unique seulement (le pack a ses
        propres prix de Noel), appliques d'office pendant l'offre. */
-    if (body.section === "simple" && await remiseNoelActive()) remiseNoel = REMISE_NOEL.montant;
+    if (body.section === "simple" && await remiseNoelActive({ jour })) remiseNoel = REMISE_NOEL.montant;
     total = calcule - remiseNoel;
     const vu = Math.round(Number(body.totalAffiche));
     if (Number.isFinite(vu)) affiche = vu;
@@ -171,6 +174,7 @@ export default async (request) => {
   //       (jamais depuis le navigateur). Le code est seulement reserve ici ;
   //       il n'est consomme qu'au paiement confirme.
   let remise = 0, couponCode = "", couponKind = "promo", giftFormule = "", acompteImpose = null, gammeCode = "";
+  let jumeauxCompris = false;   // lien a prix convenu dont le montant compte deja les jumeaux
   if (body.coupon) {
     const cstore = couponStore();
     /* Essais rates limites par adresse. Sans cette limite, on pouvait
@@ -208,10 +212,12 @@ export default async (request) => {
       type = typeConnu(c.seance) ? c.seance : "grossesse";
       if (type === "duo" && c.gammes) { paireDuo = c.gammes.grossesse + "+" + c.gammes.naissance; giftFormule = paireDuo; }
       else { gammeCode = String(c.gamme || ""); giftFormule = gammeCode; }
+      grille = String(c.grille || "");   // celle du jour ou Matt a fait son prix : la facture en depend
       const plein = Number(c.plein) || Number(c.total) || 0;
       const fixe = Math.min(Number(c.total) || 0, plein);
       total = plein; totalPlein = plein; remise = Math.max(0, plein - fixe);
       acompteImpose = Math.max(1, Math.min(Number(c.acompte) || 0, fixe));
+      jumeauxCompris = !!c.jumeaux;
       body.photos = 0; body.album = false; body.coffret = false; body.tirages = {}; body.exterieur = null;
     }
 
@@ -262,14 +268,21 @@ export default async (request) => {
     total = total - remise;
   }
 
-  /* Le SUPPLEMENT DU DIMANCHE (13/11/2026) : 50 euros pour une seance habituelle un dimanche de decembre, jamais
-     pour le mini-shoot. Ajoute APRES le bon ou le code : un bon couvre sa formule, pas le supplement. Il ne change
-     pas l'acompte (calcule sur totalPlein, sans lui) : il se regle avec le solde, le jour J (choix de Matt) ; en
-     3 fois, il est dans le total. Avec un bon ou un code de seconde seance, il ne reste que lui a payer : il se
-     regle en ligne pour confirmer (supplementSeul), et la reservation s'enregistre au retour de Stripe. */
+  /* LES SUPPLEMENTS : le dimanche (13/11/2026, 50 euros depuis janvier 2027) et les jumeaux (25/12/2026, 100 euros,
+     naissance, bebe et pack). Ajoutes APRES le bon ou le code : un bon couvre sa formule, pas les supplements. Ils ne
+     changent pas l'acompte (calcule sur totalPlein, sans eux) : ils se reglent avec le solde, le jour J (choix de
+     Matt) ; en 3 fois, ils sont dans le total. Avec un bon ou un code de seconde seance, il ne reste qu'eux a payer :
+     ils se reglent en ligne pour confirmer (supplementSeul), et la reservation s'enregistre au retour de Stripe.
+     Les jumeaux ne sont pas demandes avec un code de seconde seance, ni recomptes quand Matt les a deja mis dans
+     son prix convenu. */
   const supDimanche = supplementDimanche(date, mini ? "mini" : body.section);
-  total += supDimanche;
-  const supplementSeul = supDimanche > 0 && (couponKind === "reservation" || (couponKind === "cadeau" && !!body.giftOnly));
+  const supJumeaux = couponKind === "reservation" || jumeauxCompris ? 0
+    : supplementJumeaux(type, mini ? "mini" : body.section, body.jumeaux === true);
+  const supplements = supDimanche + supJumeaux;
+  total += supplements;
+  const supplementSeul = supplements > 0 && (couponKind === "reservation" || (couponKind === "cadeau" && !!body.giftOnly));
+  const mdSupplements = { dimanche: supDimanche ? String(supDimanche) : "",
+    jumeaux: supJumeaux ? String(supJumeaux) : jumeauxCompris ? String(JUMEAUX.supplement) : "" };
 
   /* Acompte calcule sur le prix PLEIN (avant remise) : Matt encaisse le meme
      acompte qu'une reservation sans code, c'est le solde du jour J qui baisse.
@@ -279,8 +292,9 @@ export default async (request) => {
      du jour J tombe a zero. */
   const acompte = integral ? total
     : mini ? total                                              // le mini-shoot se paie en entier (choix de Matt)
+    : supplementSeul ? total                                    // bon ou code : les supplements se reglent en entier, en ligne
     : acompteImpose !== null ? Math.min(acompteImpose, total)   // fixe par Matt (lien a prix convenu)
-    : Math.min(acompteFor(totalPlein), total);
+    : Math.min(acompteFor(totalPlein, grille), total);
 
   // Seance en exterieur : les frais sont RECALCULES ici depuis l'adresse.
   // Le navigateur n'envoie qu'une adresse, jamais un montant. Les frais
@@ -335,7 +349,7 @@ export default async (request) => {
   // 2) Session Stripe Checkout pour l'acompte.
   try {
     const stripe = new Stripe(secret);
-    const label = supplementSeul ? "Supplément dimanche, séance " + typeLabelFr(type).toLowerCase()
+    const label = supplementSeul ? nomSupplements(mdSupplements) + ", séance " + typeLabelFr(type).toLowerCase()
       : (integral ? "Séance " : "Acompte réservation ") + typeLabelFr(type);
 
     /* Les tirages papier commandes des la reservation, sous une forme
@@ -424,9 +438,11 @@ export default async (request) => {
         noel: remiseNoel ? String(remiseNoel) : "",
         /* Le pack aux prix de Noel : facture et fiche. */
         noelPack: packNoel ? "1" : "",
-        /* Le supplement du dimanche de decembre (13/11/2026), deja compte dans le total : fiche, facture, solde. */
-        dimanche: supDimanche ? String(supDimanche) : "",
-        /* Bon cadeau ou code de seconde seance un dimanche : seul le supplement passe par Stripe ; le webhook
+        /* La grille de prix du jour ("2027", ou vide pour l'ancienne), pour refaire la facture juste. */
+        grille,
+        /* Les supplements (dimanche, jumeaux), deja comptes dans le total : fiche, facture, solde. */
+        ...mdSupplements,
+        /* Bon cadeau ou code de seconde seance : seuls les supplements passent par Stripe ; le webhook
            enregistre la reservation comme une reservation avec bon (mbs-resa-bon.mjs). */
         supplementSeul: supplementSeul ? "1" : "",
         formule: supplementSeul ? giftFormule.slice(0, 200) : "",

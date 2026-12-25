@@ -3,7 +3,7 @@
 // le code n'est cree qu'au paiement confirme (dans mbs-webhook).
 import Stripe from "stripe";
 import { offreCadeau, styleValide } from "../mbs-coupons.mjs";
-import { typeConnu, REMISE_NOEL, remiseNoelActive, prixPaireDuo, OFFRE_MINI } from "../mbs-lib.mjs";
+import { typeConnu, REMISE_NOEL, remiseNoelActive, prixBon, grilleDuJour, todayISOParis, OFFRE_MINI } from "../mbs-lib.mjs";
 
 const SEANCE_LABEL = {
   grossesse: "Séance photo grossesse",
@@ -43,19 +43,18 @@ export default async (request) => {
   /* Les 100 euros de Noel valent aussi pour le bon d'une seance unique
      (pas le pack, qui a ses prix de Noel, ni le mini-shoot). Le bon porte le
      montant paye ; il couvre quand meme toute la formule, meme apres Noel. */
-  const remiseNoel = (!offre.duo && !offre.noel && await remiseNoelActive()) ? REMISE_NOEL.montant : 0;
+  const jour = todayISOParis(), noelActif = await remiseNoelActive({ jour });
+  const remiseNoel = (!offre.duo && !offre.noel && noelActif) ? REMISE_NOEL.montant : 0;
   /* Le bon d'un pack pendant Noel : les prix de Noel des deux seances.
      Plus de photos imprimees offertes (Matt, 16/11/2026). */
-  const paireBon = /^duo-(minishoot|essentielle|confort|prestige)-(minishoot|essentielle|confort|prestige)$/.exec(offre.id);
-  const packNoel = !!paireBon && await remiseNoelActive();
-  const montant = (packNoel ? prixPaireDuo(paireBon[1], paireBon[2], { noel: true }).prix : offre.prix) - remiseNoel;
-
   /* Un pack couvre les deux seances ; sinon le client choisit laquelle.
      La liste des types vendus fait foi : avant, tout ce qui n'etait pas
      "naissance" devenait "grossesse", et un bon achete depuis l'onglet
      Bebe annoncait une seance grossesse a celle qui le recevait. */
   const demande = String(body.seance || "");
-  const seance = offre.duo ? "duo" : (typeConnu(demande) ? demande : "grossesse");
+  const seance = offre.duo ? "duo" : (typeConnu(demande) && demande !== "duo" ? demande : "grossesse");
+  /* Le prix du bon : la grille du jour, qui depend du type de seance (25/12/2026), Noel compris. */
+  const montant = prixBon(offre, seance, { noel: noelActif, grille: grilleDuJour(jour) });
 
   const prenom = String(body.prenom || "").trim().slice(0, 60);
   const nom    = String(body.nom || "").trim().slice(0, 60);
