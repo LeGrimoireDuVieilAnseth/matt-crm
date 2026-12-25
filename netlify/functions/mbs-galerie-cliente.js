@@ -24,7 +24,7 @@
 // lien de paiement, et suit le chemin de tous les liens jusqu'a la facture.
 import Stripe from "stripe";
 import { galerieStore, lireGalerie, enregistrer, vuePublique, estExpiree, normaliserJeton, completerFormats,
-         idPhotoValide, coeursPropres, notesPropres, photosEnPlus, tiragesParTaille, texteSelection, autresEnvois,
+         idPhotoValide, idBonus, toutesPhotos, coeursPropres, notesPropres, photosEnPlus, tiragesParTaille, texteSelection, autresEnvois,
          quotaRestant, nomFormuleDe, PHOTOS_MAX_GALERIE, monteesPossibles, photosPropres, produitsPropres,
          tiragesApresOuverts, inclusRestants, texteCommande, COMMANDES_MAX, galerieDuCode } from "../mbs-galeries.mjs";
 import { calculerPanier, lignesAutresEnvois, grillePublique, TAILLES, PHOTOS_MAX, TIRAGES_MAX, finitionPropre,
@@ -68,7 +68,9 @@ export default async (request) => {
     const id = url.searchParams.get(sorte);
     if (jeton.length !== 16 || !idPhotoValide(id)) return new Response("", { status: 404, headers: cors });
     let buf = null;
-    try { buf = await store.get(sorte + "-" + jeton + "-" + id, { type: "arrayBuffer" }); } catch (e) {}
+    /* Une photo en plus (variante) n'existe que retouchee. */
+    const rayon = idBonus(id) && sorte.length === 1 ? sorte + "r" : sorte;
+    try { buf = await store.get(rayon + "-" + jeton + "-" + id, { type: "arrayBuffer" }); } catch (e) {}
     if (!buf) return new Response("", { status: 404, headers: cors });
     return new Response(buf, { headers: { ...cors, "Content-Type": "image/jpeg",
       "Cache-Control": "private, max-age=604800, immutable" } });
@@ -266,7 +268,7 @@ export default async (request) => {
   }
   /* Les autres envois s'ajoutent en lignes du meme panier : un seul
      paiement, une seule facture, un seul rappel. */
-  const nomP = Object.fromEntries(g.photos.map(p => [p.id, p.nom]));
+  const nomP = Object.fromEntries(toutesPhotos(g).map(p => [p.id, p.nom]));
   const lignesP = lignesProduits({
     coffret: produits.coffret ? { ...produits.coffret, photos: produits.coffret.photos.length, numeros: produits.coffret.photos.map(id => nomP[id]).join(", ") } : null,
     album: produits.album ? { ...produits.album, photos: produits.album.photos.length, numeros: produits.album.photos.map(id => nomP[id]).join(", ") } : null });

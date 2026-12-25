@@ -143,13 +143,38 @@
   .stat .num{font-family:"Fraunces";font-size:30px;font-weight:500;line-height:1.05;margin-top:5px;letter-spacing:-.02em;}
   .stat .foot{font-size:12px;color:var(--ink-2);margin-top:4px;}
   .stat .num.euro{font-size:26px;}
-  /* le cadran des reservations du mois : toute la largeur, et on touche */
-  .stat.cadran-resa{grid-column:1/-1;display:flex;align-items:center;gap:14px;cursor:pointer;transition:.15s;padding:12px 16px;}
-  .stat.cadran-resa:hover{border-color:var(--line-2);box-shadow:var(--shadow-lg);}
-  .stat.cadran-resa .num{margin-top:0;font-size:34px;min-width:30px;}
-  .stat.cadran-resa .txt{flex:1;min-width:0;}
-  .stat.cadran-resa .lab{font-size:13px;color:var(--ink);font-weight:600;}
-  .stat.cadran-resa .fl{color:var(--ink-4);font-size:24px;line-height:1;}
+  /* l'accueil (25/12/2026) : la journee, deux petits carres, la suite */
+  .acc{display:flex;flex-direction:column;gap:14px;margin-top:14px;}
+  .acc-t{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:0 2px 8px;}
+  .acc-t h2{font-size:17px;font-weight:600;}
+  .acc-t a{font-size:13px;font-weight:600;color:var(--ink-3);cursor:pointer;padding:4px 0 4px 10px;}
+  .acc-carte{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);overflow:hidden;}
+  .acc-l{display:flex;align-items:center;gap:12px;padding:10px 12px;cursor:pointer;border-left:3px solid var(--ink-4);}
+  .acc-l + .acc-l{border-top:1px solid var(--line);}
+  .acc-jour .acc-l .q{flex-basis:54px;font-size:14px;}
+  .acc-l:hover{background:var(--surface-2,var(--surface-3));}
+  .acc-l[data-b="mybabyshoot"]{border-left-color:var(--baby);}
+  .acc-l[data-b="maison-lumiere"]{border-left-color:var(--lumiere);}
+  .acc-l[data-b="matt-la-photo"]{border-left-color:var(--matt);}
+  .acc-l .q{flex:0 0 86px;font-size:13px;font-weight:700;line-height:1.25;font-variant-numeric:tabular-nums;}
+  .acc-l .q span{display:block;font-size:12.5px;font-weight:500;color:var(--ink-3);}
+  .acc-l .n{flex:1;min-width:0;}
+  .acc-l .n .t{font-size:14.5px;font-weight:600;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .acc-l .n .s{font-size:12.5px;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .acc-l .j{font-size:14px;font-weight:700;color:var(--lumiere);white-space:nowrap;}
+  .acc-l .btn{flex:none;padding:6px 11px;}
+  .acc-rien{padding:13px 15px;font-size:13.5px;color:var(--ink-3);line-height:1.5;}
+  .acc-carres{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-content:start;}
+  .stat.acc-c{cursor:pointer;transition:.15s;padding:12px 15px;}
+  .stat.acc-c:hover{border-color:var(--line-2);box-shadow:var(--shadow-lg);}
+  .stat.acc-c::after{content:"\203A";position:absolute;right:13px;top:8px;font-size:21px;line-height:1;color:var(--ink-4);}
+  .stat.acc-c .lab{font-size:13px;color:var(--ink);font-weight:600;}
+  .acc-cote{display:flex;flex-direction:column;gap:14px;}
+  .acc-cote:empty{display:none;}
+  @media(min-width:900px){
+    .acc{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:18px;align-items:start;}
+    .acc-jour,.acc-suite{grid-column:1;} .acc-carres{grid-column:2;grid-row:1;margin-top:31px;} .acc-cote{grid-column:2;grid-row:2;}
+  }
   /* galerie en grille */
   .galgrille{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:7px;}
   .galcell{position:relative;padding:0;border:2px solid transparent;border-radius:10px;
@@ -359,7 +384,6 @@
   .fil-jour{position:sticky;top:0;z-index:3;background:var(--bg);
     padding:16px 2px 7px;font-size:11px;font-weight:700;letter-spacing:.13em;
     text-transform:uppercase;color:var(--ink-3)}
-  .fil-jour.retard{color:var(--danger)}
   .fil-ev{display:grid;grid-template-columns:54px 1fr;gap:12px;align-items:start;
     background:var(--surface);border:1px solid var(--line);border-radius:14px;
     padding:13px 15px;margin-bottom:7px;cursor:pointer;transition:.15s}
@@ -382,6 +406,8 @@
   .fil-ev[data-b="maison-lumiere"] .mq{background:rgba(176,141,87,.24)}
   .fil-ev .h{font-size:12.5px;color:var(--ink-3);padding-top:2px;font-variant-numeric:tabular-nums;font-weight:600}
   .fil-ev .co{min-width:0}
+  .fil-ev:has(> .dr){grid-template-columns:54px minmax(0,1fr) auto}
+  .fil-ev .dr{align-self:center}
   .fil-ev .quoi{display:inline-flex;align-items:center;gap:6px;font-size:10px;font-weight:700;
     letter-spacing:.12em;text-transform:uppercase;margin-bottom:4px}
   .fil-ev .quoi::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
@@ -397,7 +423,6 @@
   .fil-nature-rappel{color:#8A6BB5}
   .fil-nature-appel{color:#3E6E9C}
   .fil-nature-mariage{color:var(--lumiere)}
-  .fil-nature-relance{color:#8A6BB5}
   /* Le fil d'une cliente : memes codes que l'accueil, en plus compact,
      puisqu'on est deja dans son dossier et que son nom est en haut. */
   /* Barre de tri de la liste des clients. */
@@ -844,9 +869,9 @@
   html[data-theme="galpi"] .stat .num.euro{font-size:23px}
   html[data-theme="galpi"] .stat .lab{color:var(--ink-3)}
   /* le cadran du mois, "chaud" comme dans Galpi */
-  html[data-theme="galpi"] .stat.cadran-resa{background:linear-gradient(135deg,rgba(var(--feu-rgb),.24),rgba(var(--feu-rgb),.06));border-color:rgba(var(--feu-rgb),.45)}
-  html[data-theme="galpi"] .stat.cadran-resa .num{font-size:32px}
-  html[data-theme="galpi"] .stat.cadran-resa .fl{color:var(--t-feu)}
+  html[data-theme="galpi"] .stat.acc-c{background:linear-gradient(135deg,rgba(var(--feu-rgb),.24),rgba(var(--feu-rgb),.06));border-color:rgba(var(--feu-rgb),.45)}
+  html[data-theme="galpi"] .stat.acc-c::after{color:var(--t-feu)}
+  html[data-theme="galpi"] .acc-t h2{font-size:16px!important}
 
   /* les ronds d'initiales : un degrade, aux couleurs de la marque (fixes,
      quelle que soit la couleur choisie dans l'apparence) */
@@ -1456,34 +1481,6 @@ function todayStr(){ const d=new Date(); return d.toISOString().slice(0,10); }
 function daysBetween(a,b){ return Math.round((parseDate(a)-parseDate(b))/86400000); }
 function isPast(s){ return s && s<todayStr(); }
 function daysSince(ts){ if(!ts) return 999; return Math.floor((Date.now()-Number(ts))/86400000); }
-/* Prospects sans nouvelle depuis 7 jours.
-
-   Le statut ne suffit pas a decider : une fiche creee en prospect qui a
-   ensuite paye et fait sa seance gardait son statut d'origine, et
-   revenait ici indefiniment. On regarde donc aussi les faits, paiement
-   et seance, qui eux ne mentent pas. */
-function staleProspects(){
-  const SEUIL=7;
-  const ontPaye=new Set((DB.paiements||[]).map(p=>p.clientId).filter(Boolean));
-  const ontSeance=new Set((DB.seances||[])
-    .filter(s=>s && s.status!=="Annulee").map(s=>s.clientId).filter(Boolean));
-  return DB.clients.filter(c=>
-    (c.status==="Prospect"||c.status==="Devis envoye") &&
-    !ontPaye.has(c.id) && !ontSeance.has(c.id) &&
-    daysSince(c.relancedAt||c.createdAt) >= SEUIL
-  ).sort((a,b)=> (a.relancedAt||a.createdAt||0) - (b.relancedAt||b.createdAt||0));
-}
-/* paiements dont l'echeance de solde est passee et non regles */
-function overduePayments(){
-  const t=todayStr();
-  return DB.paiements.filter(p=>
-    p.statut!=="Solde" && p.dueDate && p.dueDate<t && (num(p.total)-num(p.acompte))>0
-  ).sort((a,b)=>(a.dueDate||"").localeCompare(b.dueDate||""));
-}
-function markRelance(id){
-  const c=clientById(id); if(!c) return;
-  c.relancedAt=Date.now(); saveDB(); buildHome(); toast("Marqué comme relancé");
-}
 function isToday(s){ return s===todayStr(); }
 function relDay(s){
   if(!s) return "";
@@ -3334,15 +3331,27 @@ function compteResas(l){
   const nbS=l.filter(e=>e.nature==="seance").length, nbB=l.length-nbS;
   return [nbS?nbS+" séance"+(nbS>1?"s":""):"",nbB?nbB+" bon"+(nbB>1?"s":"")+" cadeau":""].filter(Boolean).join(" · ");
 }
-/* Un simple cadran, a la demande de Matt (05/11/2026) : le nombre du mois,
-   et on le touche pour voir les fiches de celles qui ont reserve. */
-function cadranResasDuMois(){
-  const l=resasDuMois();
-  return `<div class="stat cadran-resa" onclick="openResasDuMois()">
-    <div class="num">${l.length}</div>
-    <div class="txt"><div class="lab">${titreResasDuMois()}</div><div class="foot">${l.length?esc(compteResas(l)):"Rien encore ce mois-ci"}</div></div>
-    <span class="fl">&rsaquo;</span>
-  </div>`;
+/* Un petit carre de l'accueil : un nombre, et on le touche. */
+const carreAccueil=(id,lab,n,foot,clic)=>`<div class="stat acc-c" id="${id}" role="button" onclick="${clic}">
+    <div class="lab">${lab}</div><div class="num">${n}</div><div class="foot">${foot}</div></div>`;
+/* Le nombre de reservations du mois (Matt, 05/11/2026) : on le touche pour
+   voir les fiches de celles qui ont reserve. */
+function carreResas(){
+  const m=MOIS[new Date().getMonth()];
+  return carreAccueil("carreResa","Réservations",resasDuMois().length,"en "+m,"openResasDuMois()");
+}
+/* Combien de clients attendent leurs retouches, rien d'autre (Matt,
+   25/12/2026) : ni retard, ni jours. On le touche pour arriver sur la liste.
+   Le nombre vient du serveur : « ... » le temps de le lire. */
+function carreRetouches(){
+  const n=galeriesCache?aRetoucher().filter(deLaMarqueGal).length:null;
+  return carreAccueil("carreRet","À retoucher",n===null?(CLOUD&&!galeriesLu?"...":"-"):n,
+    n===null?"voir la liste":n?"client"+(n>1?"s":""):"tout est livré","ouvrirARetoucher()");
+}
+function ouvrirARetoucher(){
+  galVue="retouches"; try{ localStorage.setItem(GALVUE_STORE,galVue); }catch(e){}
+  const q=document.getElementById("galSearch"); if(q) q.value="";
+  openGaleriesVue();
 }
 function openResasDuMois(){
   const l=resasDuMois();
@@ -3352,171 +3361,114 @@ function openResasDuMois(){
       :`<div class="aide">Pas encore de réservation ni de bon cadeau ce mois-ci.</div>`));
 }
 
-function buildHome(){
-  /* Interrupteur dans Reglages > Apparence, eteint par defaut. Tant qu'il
-     l'est, tout ce qui suit se comporte exactement comme avant. */
-  if(DB.reglages && DB.reglages.accueilFil) return buildFil();
-  buildBrandbar();
-  const body=document.getElementById("homeBody");
-  const clients=DB.clients.filter(c=>passFilter(c.brand)&&c.status!=="Archive");
-  // Les seances a venir de l'accueil suivent la meme regle que l'agenda :
-  // toutes marques, pour ne jamais rater un mariage en etant sur Mybabyshoot.
-  const seances=DB.seances.filter(s=>s.status!=="Annulee"&&s.type!=="RDV telephonique"&&s.type!=="Indispo");
-  const pays=DB.paiements.filter(p=>passFilter(p.brand));
-  const taches=DB.taches.filter(t=>!t.done);
-
-  // seances a venir
-  const upcoming=seances.filter(s=>s.date>=todayStr()).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
-  const todaySeances=upcoming.filter(s=>isToday(s.date));
-
-  // argent en attente
-  let due=0, encaisse=0;
-  pays.forEach(p=>{ const t=num(p.total), a=num(p.acompte); if(p.statut==="Solde"){encaisse+=t;} else {encaisse+=a; due+=(t-a);} });
-
-  // CA du mois en cours (paiements dont la date est ce mois)
-  const ym=todayStr().slice(0,7);
-  const caMois=pays.filter(p=>(p.date||"").slice(0,7)===ym).reduce((s,p)=>s+(p.statut==="Solde"?(num(p.total)):(num(p.acompte))),0);
-
-  // rappels en retard / du jour
-  const rappelsChauds=taches.filter(t=>t.dueDate&&t.dueDate<=todayStr()).sort((a,b)=>(a.dueDate||"").localeCompare(b.dueDate||""));
-
-  let h="";
-
-  // hero
-  const now=new Date();
-  const hello = now.getHours()<12?"Bonjour Matt":now.getHours()<18?"Bon aprem Matt":"Bonsoir Matt";
-  h+=`<div style="margin:18px 2px 4px;">
-    <div class="eyebrow">${JOURS[now.getDay()]} ${now.getDate()} ${MOIS[now.getMonth()]}</div>
-    <h1 style="font-size:30px;font-weight:500;margin-top:4px;letter-spacing:-.02em;">${hello}.</h1>
+/* ---------- L'ACCUEIL, refait le 25/12/2026 ----------
+   Matt : « voir tous les retards et tous les rappels, ça fait une énorme page
+   [...] et ça me sert à rien ». Il ne reste que la journee, les seances et les
+   mariages qui arrivent, et deux petits carres. Les rappels vivent dans le
+   bouton plus (« Mes rappels »), les soldes dans Paiements, les prospects dans
+   Clients : ne pas les remettre ici. */
+const MARIAGES_SIGNES=["Client","Confirme","Seance faite","Livre"];
+const mariagesSignes=()=>DB.clients
+  .filter(c=>c.brand==="maison-lumiere"&&c.eventDate&&c.eventDate>=todayStr()&&MARIAGES_SIGNES.includes(c.status))
+  .sort((a,b)=>a.eventDate.localeCompare(b.eventDate));
+const rdvAVenir=()=>DB.seances
+  .filter(s=>s.type==="RDV telephonique"&&s.status!=="Annulee"&&s.status!=="Faite"&&s.date>=todayStr()&&passFilter(s.brand))
+  .sort((a,b)=>(a.date+(a.time||"")).localeCompare(b.date+(b.time||"")));
+/* Une ligne : quand, qui, quoi. La ligne ouvre la seance ; « Fiche » ouvre la
+   fiche du client. */
+function ligneAccueil(o){
+  return `<div class="acc-l" data-b="${o.brand||""}" onclick="${o.clic}">
+    <div class="q">${esc(o.quand)}${o.quand2?`<span>${esc(o.quand2)}</span>`:""}</div>
+    <div class="n"><div class="t">${esc(o.nom)}</div>${o.quoi?`<div class="s">${esc(o.quoi)}</div>`:""}</div>
+    ${o.fin||""}${o.fiche?`<button class="btn sm ghost" onclick="event.stopPropagation();openFiche('${o.fiche}')">Fiche</button>`:""}
   </div>`;
-
-  // stats
-  h+=`<div class="stat-grid">
-    ${cadranResasDuMois()}
-    <div class="stat"><div class="lab">Séances à venir</div><div class="num">${upcoming.length}</div><div class="foot">${todaySeances.length? todaySeances.length+" aujourd'hui":"rien aujourd'hui"}</div></div>
-    <div class="stat"><div class="lab">En attente de paiement</div><div class="num euro">${euros(due)}</div><div class="foot">${pays.filter(p=>p.statut!=="Solde").length} dossier(s)</div></div>
-    <div class="stat"><div class="lab">Encaisse ce mois</div><div class="num euro">${euros(caMois)}</div><div class="foot">${MOIS[now.getMonth()]}</div></div>
-    <div class="stat"><div class="lab">Clients actifs</div><div class="num">${clients.length}</div><div class="foot">${DB.clients.filter(c=>passFilter(c.brand)&&c.status==="Prospect").length} prospect(s)</div></div>
-  </div>`;
-
-  // aujourd'hui
-  if(todaySeances.length){
-    h+=`<div class="section-title"><h2>Le jour même</h2></div>`;
-    todaySeances.forEach(s=>h+=seanceRow(s,true));
-  }
-
-  // agenda a venir (toutes marques : prochains jours et semaines)
-  const futurs=upcoming.filter(s=>!isToday(s.date));
-  if(futurs.length){
-    h+=`<div class="section-title"><h2>À venir</h2><span class="count">${futurs.length}</span></div>`;
-    futurs.slice(0,8).forEach(s=>h+=seanceRow(s));
-    if(futurs.length>8) h+=`<button class="btn ghost wide sm" onclick="openAgenda()">Voir tout l'agenda</button>`;
-  }
-
-  // le chat du site n'a plus d'onglet en bas : il vit ici, avec sa pastille
-  h+=`<button class="btn ghost wide sm" style="margin-top:12px;position:relative" onclick="openChatList()">
+}
+/* « Demain » ou « sam. 27 déc. », et l'heure dessous. */
+function quandAccueil(date,time){
+  const d=parseDate(date), h=time?time.replace(":","h"):"";
+  if(daysBetween(date,todayStr())===1) return {quand:"Demain",quand2:h};
+  return {quand:JOURS[d.getDay()].slice(0,3)+". "+d.getDate()+" "+MOIS_COURT[d.getMonth()],quand2:h};
+}
+function ligneSeanceAccueil(s,jour){
+  const c=s.clientId?clientById(s.clientId):null;
+  return ligneAccueil({brand:s.brand,...(jour?{quand:s.time?s.time.replace(":","h"):"Journée"}:quandAccueil(s.date,s.time)),
+    nom:c?c.name:"Sans client",quoi:(acc(s.type)||(BRANDS[s.brand]||{}).tag||"Séance")+(s.place?" · "+s.place:""),
+    clic:`openSeance('${s.id}')`,fiche:c?c.id:""});
+}
+function ligneRdvAccueil(s,jour){
+  const c=s.clientId?clientById(s.clientId):null;
+  return ligneAccueil({brand:s.brand||"maison-lumiere",...(jour?{quand:s.time?s.time.replace(":","h"):"Appel"}:quandAccueil(s.date,s.time)),
+    nom:c?c.name:"Contact",quoi:"Appel"+(s.objet?" · "+s.objet:""),clic:`openRdv('${s.id}')`,
+    fin:c&&c.tel?`<a class="btn sm" href="tel:${esc(c.tel.replace(/\s/g,""))}" onclick="event.stopPropagation()">Appeler</a>`:""});
+}
+/* La journee : les shootings, les mariages et les appels, a l'heure. */
+function journeeAccueil(seances,mariages,appels){
+  const auj=todayStr(), du=seances.filter(s=>s.date===auj);
+  const l=[...du.map(s=>[s.time||"",ligneSeanceAccueil(s,true)]),
+    ...mariages.filter(c=>c.eventDate===auj&&!du.some(s=>s.clientId===c.id)).map(c=>["",ligneAccueil({brand:c.brand,quand:"Mariage",nom:c.name,quoi:"Aujourd'hui",clic:`openFiche('${c.id}')`})]),
+    ...appels.filter(s=>s.date===auj).map(s=>[s.time||"",ligneRdvAccueil(s,true)])].sort((a,b)=>a[0].localeCompare(b[0]));
+  return `<div class="acc-t"><h2>Aujourd'hui</h2><a onclick="openAgenda()">Agenda &rsaquo;</a></div>
+    <div class="acc-carte">${l.length?l.map(x=>x[1]).join(""):`<div class="acc-rien">Pas de shooting aujourd'hui.</div>`}</div>`;
+}
+const blocAccueil=(titre,lignes,plus)=>lignes.length?`<div><div class="acc-t"><h2>${titre}</h2>${plus||""}</div><div class="acc-carte">${lignes.join("")}</div></div>`:"";
+/* Le chat et les demandes du site n'ont plus d'onglet en bas : ils vivent en
+   bas de l'accueil, avec leur pastille. */
+const basAccueil=()=>`<button class="btn ghost wide sm" style="margin-top:18px;position:relative" onclick="openChatList()">
     <svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-8 8H5l-2 2V12a8 8 0 0 1 8-8h2a8 8 0 0 1 8 8z"/></svg>Chat du site
     <span class="tab-dot" id="chatDot" style="display:none;position:absolute;right:14px;top:50%;transform:translateY(-50%)"></span>
-  </button>`;
-  /* Les demandes n'ont plus d'onglet en bas (il est devenu Galeries) :
-     elles vivent ici, a cote du chat. */
-  h+=boutonDemandesAccueil();
+  </button>`+boutonDemandesAccueil();
 
-  // rappels chauds
-  if(rappelsChauds.length){
-    h+=`<div class="section-title"><h2>À traiter</h2><span class="count">${rappelsChauds.length}</span></div>`;
-    rappelsChauds.slice(0,4).forEach(t=>h+=taskRow(t));
-    if(rappelsChauds.length>4) h+=`<button class="btn ghost wide sm" onclick="openRappels()">Voir tous les rappels</button>`;
-  }
-
-  // prospects a relancer (sans nouvelle depuis 7 jours)
-  const relances=staleProspects().filter(c=>passFilter(c.brand));
-  if(relances.length){
-    h+=`<div class="section-title"><h2>À relancer</h2><span class="count">${relances.length}</span></div>`;
-    relances.slice(0,5).forEach(c=>{
-      const depuis=daysSince(c.relancedAt||c.createdAt);
-      h+=`<div class="row" data-b="${c.brand}" onclick="openFiche('${c.id}')">
-        <div class="avatar" data-b="${c.brand}">${esc(initials(c.name))}</div>
-        <div class="row-main"><div class="t">${esc(c.name)}</div><div class="s">${esc(acc(c.status))} . sans nouvelle depuis ${depuis} j</div></div>
-        <div class="row-end">
-          ${c.tel?`<a class="btn sm" style="padding:6px 10px" href="tel:${esc(c.tel.replace(/\s/g,''))}" onclick="event.stopPropagation()">Appeler</a>`:""}
-          <button class="btn sm ghost" style="padding:6px 10px" onclick="event.stopPropagation();markRelance('${c.id}')">Relancé</button>
-        </div>
-      </div>`;
-    });
-  }
-
-  // soldes en retard (echeance passee, pas soldes)
-  const retards=overduePayments().filter(p=>passFilter(p.brand));
-  if(retards.length){
-    h+=`<div class="section-title"><h2>Soldes en retard</h2><span class="count">${retards.length}</span></div>`;
-    retards.slice(0,5).forEach(p=>{
-      const c=clientById(p.clientId);
-      const reste=num(p.total)-num(p.acompte);
-      h+=`<div class="row" data-b="${p.brand}" onclick="openPayEdit('${p.id}')">
-        <div class="avatar" data-b="${p.brand}">${esc(initials(c?c.name:p.label||"?"))}</div>
-        <div class="row-main"><div class="t">${esc(c?c.name:p.label||"Prestation")}</div><div class="s">échéance ${relDay(p.dueDate)}</div></div>
-        <div class="row-end"><span class="badge danger">${euros(reste)} dû</span></div>
-      </div>`;
-    });
-  }
-
-  // prochains RDV telephoniques
-  const appels=DB.seances.filter(s=>s.type==="RDV telephonique"&&s.status!=="Annulee"&&s.status!=="Faite"&&s.date>=todayStr()&&passFilter(s.brand))
+const ACCUEIL_SEANCES=6;
+function buildHome(){
+  /* Le nombre de clients a retoucher se lit sur le serveur (une minute de
+     memoire) ; majOngletGaleries met le carre a jour. */
+  try{ chargerGaleries().then(majOngletGaleries); }catch(e){}
+  if(DB.reglages && DB.reglages.accueilFil) return buildFil();
+  buildBrandbar();
+  // Les seances a venir de l'accueil suivent la meme regle que l'agenda :
+  // toutes marques, pour ne jamais rater un mariage en etant sur Mybabyshoot.
+  const auj=todayStr();
+  const seances=DB.seances.filter(s=>s.status!=="Annulee"&&s.type!=="RDV telephonique"&&s.type!=="Indispo"&&s.date>=auj)
     .sort((a,b)=>(a.date+(a.time||"")).localeCompare(b.date+(b.time||"")));
-  if(appels.length){
-    h+=`<div class="section-title"><h2>RDV téléphonique</h2><span class="count">${appels.length}</span></div>`;
-    appels.slice(0,5).forEach(s=>{
-      const c=s.clientId?clientById(s.clientId):null;
-      const when=`${relDay(s.date)}${s.time?" à "+s.time.replace(":","h"):""}`;
-      h+=`<div class="row" data-b="maison-lumiere" onclick="openRdv('${s.id}')">
-        <div class="avatar" data-b="maison-lumiere"><svg viewBox="0 0 24 24" style="width:20px;height:20px;stroke:#fff;stroke-width:1.9;fill:none;stroke-linecap:round;stroke-linejoin:round"><path d="M6.6 10.8a15 15 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.24 11 11 0 0 0 3.4.54 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1 11 11 0 0 0 .54 3.4 1 1 0 0 1-.24 1Z"/></svg></div>
-        <div class="row-main"><div class="t">${esc(c?c.name:"Contact")}</div><div class="s">${esc(s.objet||"Appel")}</div></div>
-        <div class="row-end">${c&&c.tel?`<a class="btn sm" style="padding:6px 10px" href="tel:${esc(c.tel.replace(/\s/g,''))}" onclick="event.stopPropagation()">Appeler</a>`:""}<span style="font-size:12.5px;font-weight:600;color:var(--ink-2)">${esc(when)}</span></div>
-      </div>`;
-    });
-  }
+  const maries=mariagesSignes(), appels=rdvAVenir();
+  const mariages=passFilter("maison-lumiere")?maries.filter(c=>c.eventDate>auj).slice(0,4):[];
+  /* Un mariage deja montre dans « Prochains mariages » ne revient pas ici. */
+  const vus=new Set(mariages.map(c=>c.id+"|"+c.eventDate));
+  const suite=seances.filter(s=>s.date>auj&&!vus.has(s.clientId+"|"+s.date));
 
-  // prochains mariages (Maison Lumiere) : seulement clients confirmes, pas les prospects
-  if(passFilter("maison-lumiere")){
-    const signes=["Client","Confirme","Seance faite","Livre"];
-    const mariages=DB.clients
-      .filter(c=>c.brand==="maison-lumiere"&&c.eventDate&&c.eventDate>=todayStr()&&signes.includes(c.status))
-      .sort((a,b)=>a.eventDate.localeCompare(b.eventDate)).slice(0,4);
-    if(mariages.length){
-      h+=`<div class="section-title"><h2>Prochains mariages</h2></div>`;
-      mariages.forEach(c=>{
-        h+=`<div class="row" data-b="maison-lumiere" onclick="openFiche('${c.id}')">
-          <div class="avatar" data-b="maison-lumiere">${esc(initials(c.name))}</div>
-          <div class="row-main"><div class="t">${esc(c.name)}</div><div class="s">${fmtDate(c.eventDate)}</div></div>
-          <div class="row-end"><span style="font-family:'Fraunces';font-size:20px;font-weight:600;color:var(--lumiere)">${countdown(c.eventDate)}</span></div>
-        </div>`;
-      });
-    }
-  }
-
-  if(!upcoming.length && !rappelsChauds.length && !DB.clients.length){
+  const now=new Date();
+  const hello=now.getHours()<12?"Bonjour Matt":now.getHours()<18?"Bon aprem Matt":"Bonsoir Matt";
+  let h=`<div style="margin:16px 2px 0;">
+    <div class="eyebrow">${JOURS[now.getDay()]} ${now.getDate()} ${MOIS[now.getMonth()]}</div>
+    <h1 style="font-size:27px;font-weight:500;margin-top:3px;letter-spacing:-.02em;">${hello}.</h1>
+  </div>`;
+  if(!DB.clients.length && !seances.length){
     h+=`<div class="empty" style="margin-top:30px;">
       <svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="6"/><circle cx="12" cy="13" r="2.4"/><path d="M5 8h3l1.4-2h5.2L16 8h3"/></svg>
       <div class="t">Ton atelier est prêt</div>
-      <div class="s">Ajoute ton premier client avec le bouton plus en bas a droite. Fiches, séances, paiements et rappels vivront ici.</div>
+      <div class="s">Ajoute ton premier client avec le bouton plus en bas à droite. Fiches, séances et paiements vivront ici.</div>
     </div>`;
-  } else if(!upcoming.length && !rappelsChauds.length){
-    h+=`<div class="empty" style="margin-top:24px;">
-      <svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg>
-      <div class="t">Rien de chaud pour l'instant</div>
-      <div class="s">Aucune séance ni rappel a venir. Profite, ou planifie la suite.</div>
+  } else {
+    h+=`<div class="acc">
+      <div class="acc-jour">${journeeAccueil(seances,maries,appels)}</div>
+      <div class="acc-carres">${carreRetouches()}${carreResas()}</div>
+      <div class="acc-suite">${suite.length
+        ?blocAccueil("À venir",suite.slice(0,ACCUEIL_SEANCES).map(s=>ligneSeanceAccueil(s)),suite.length>ACCUEIL_SEANCES?`<a onclick="openAgenda()">Les ${suite.length} &rsaquo;</a>`:"")
+        :`<div class="acc-t"><h2>À venir</h2></div><div class="acc-carte"><div class="acc-rien">Aucune séance prévue pour l'instant.</div></div>`}</div>
+      <div class="acc-cote">${blocAccueil("Prochains mariages",mariages.map(c=>ligneAccueil({brand:c.brand,...quandAccueil(c.eventDate),nom:c.name,
+          clic:`openFiche('${c.id}')`,fin:`<span class="j">${countdown(c.eventDate)}</span>`})))
+        }${blocAccueil("RDV téléphoniques",appels.filter(s=>s.date>auj).slice(0,4).map(s=>ligneRdvAccueil(s)))}</div>
     </div>`;
   }
-
-  body.innerHTML=h;
+  document.getElementById("homeBody").innerHTML=h+basAccueil();
 }
 
 /* =====================================================================
    L'ACCUEIL EN FIL
 
    Les memes donnees que buildHome, lues avec les memes regles de filtre,
-   mais rangees par date au lieu d'etre rangees par nature.
+   mais rangees par date au lieu d'etre rangees par nature. Sans rappels,
+   soldes en retard ni relances non plus (25/12/2026).
    ===================================================================== */
 function filEvenement(o){
   const acte = o.actes ? '<div class="actes">'+o.actes+'</div>' : "";
@@ -3528,7 +3480,7 @@ function filEvenement(o){
       + '<div class="nom">'+esc(o.nom)+(o.brand&&BRANDS[o.brand]?'<span class="mq">'+esc(BRANDS[o.brand].name)+'</span>':"")+'</div>'
       + (o.detail?'<div class="det">'+o.detail+'</div>':"")
       + acte
-    + '</div></div>';
+    + '</div>'+(o.droite?'<div class="dr">'+o.droite+'</div>':"")+'</div>';
 }
 
 function buildFil(){
@@ -3540,10 +3492,7 @@ function buildFil(){
   /* Les mariages sont determines d'abord : ils servent ensuite a ecarter la
      seance qui decrit le meme evenement. Un mariage et sa seance tombent le
      meme jour, le fil les affichait tous les deux. */
-  const signes=["Client","Confirme","Seance faite","Livre"];
-  const mariages = passFilter("maison-lumiere")
-    ? DB.clients.filter(c=>c.brand==="maison-lumiere"&&c.eventDate&&c.eventDate>=auj&&signes.includes(c.status))
-    : [];
+  const mariages = passFilter("maison-lumiere") ? mariagesSignes() : [];
   // Cle cliente + jour : c'est ce couple qui fait le doublon.
   const jourDeMariage = new Set(mariages.map(c=>c.id+"|"+c.eventDate));
 
@@ -3578,40 +3527,20 @@ function buildFil(){
         html:filEvenement({ nature:"seance", libelle:"Séance", brand:s.brand, heure:heure,
           nom:c?c.name:"Sans client",
           detail:esc(acc(s.type)||"")+(s.place?" · "+esc(s.place):"")+argent,
+          droite:c?'<button class="btn sm ghost" style="padding:6px 11px" onclick="event.stopPropagation();openFiche(\''+c.id+'\')">Fiche</button>':"",
           ouvrir:"openSeance('"+s.id+"')" }) });
     });
 
   /* --- rendez-vous telephoniques --- */
-  DB.seances
-    .filter(s=>s.type==="RDV telephonique"&&s.status!=="Annulee"&&s.status!=="Faite"&&s.date>=auj&&passFilter(s.brand))
-    .forEach(s=>{
+  rdvAVenir().forEach(s=>{
       const c=s.clientId?clientById(s.clientId):null;
       const heure=(s.time||"").replace(":","h");
       evs.push({ date:s.date, heure:heure, rang:3,
         html:filEvenement({ nature:"appel", libelle:"Appel", brand:"maison-lumiere", heure:heure,
           nom:c?c.name:"Contact", detail:esc(s.objet||"Premier échange"),
-          actes:(c&&c.tel)?'<a class="btn sm" style="padding:6px 10px" href="tel:'+esc(c.tel.replace(/\s/g,""))+'" onclick="event.stopPropagation()">Appeler</a>':"",
+          droite:(c&&c.tel)?'<a class="btn sm" style="padding:6px 10px" href="tel:'+esc(c.tel.replace(/\s/g,""))+'" onclick="event.stopPropagation()">Appeler</a>':"",
           ouvrir:"openRdv('"+s.id+"')" }) });
     });
-
-  /* --- rappels avec echeance --- */
-  DB.taches.filter(t=>!t.done&&t.dueDate).forEach(t=>{
-    evs.push({ date:t.dueDate, heure:"", rang:1,
-      html:filEvenement({ nature:"rappel", libelle:"Rappel", brand:t.brand||"",
-        nom:t.title||t.texte||"Rappel", detail:esc(t.notes||""),
-        ouvrir:"openTask('"+t.id+"')" }) });
-  });
-
-  /* --- soldes attendus, echeance depassee --- */
-  overduePayments().filter(p=>passFilter(p.brand)).forEach(p=>{
-    const c=clientById(p.clientId);
-    const reste=num(p.total)-num(p.acompte);
-    evs.push({ date:p.dueDate, heure:"", rang:0,
-      html:filEvenement({ nature:"argent", libelle:"Solde en retard", brand:p.brand,
-        nom:c?c.name:(p.label||"Prestation"),
-        detail:"<b>"+euros(reste)+" attendus</b> · échéance "+esc(relDay(p.dueDate)),
-        ouvrir:"openPayEdit('"+p.id+"')" }) });
-  });
 
   /* --- mariages signes, calcules plus haut --- */
   mariages.forEach(c=>{
@@ -3623,10 +3552,8 @@ function buildFil(){
 
   evs.sort((a,b)=>(a.date+String(a.rang)+a.heure).localeCompare(b.date+String(b.rang)+b.heure));
 
-  const retards=evs.filter(e=>e.date<auj);
   const proches=evs.filter(e=>e.date>=auj&&daysBetween(e.date,auj)<=30);
   const loin=evs.filter(e=>e.date>=auj&&daysBetween(e.date,auj)>30);
-  const relances=staleProspects().filter(c=>passFilter(c.brand));
 
   /* --- l'entete : la journee en une ligne --- */
   const now=new Date();
@@ -3634,17 +3561,11 @@ function buildFil(){
   const resume=[];
   const nbS=dujour.filter(e=>e.html.indexOf("fil-nature-seance")>-1).length;
   if(nbS) resume.push(nbS+" séance"+(nbS>1?"s":""));
-  if(retards.length) resume.push(retards.length+" chose"+(retards.length>1?"s":"")+" en retard");
-  if(!resume.length) resume.push("rien de prévu aujourd'hui");
+  if(!resume.length) resume.push(dujour.length?"pas de shooting aujourd'hui":"rien de prévu aujourd'hui");
 
   let out='<div class="fil-tete"><div class="j">'+JOURS[now.getDay()]+" "+now.getDate()+" "+MOIS[now.getMonth()]
     +'</div><div class="r">'+esc(resume.join(" · "))+'</div></div>';
-  out+='<div class="stat-grid">'+cadranResasDuMois()+'</div>';
-
-  if(retards.length){
-    out+='<div class="fil-jour retard">En retard</div>';
-    retards.forEach(e=>out+=e.html);
-  }
+  out+='<div class="acc-carres" style="margin:14px 0">'+carreRetouches()+carreResas()+'</div>';
 
   if(proches.length){
     let jourCourant="";
@@ -3659,7 +3580,7 @@ function buildFil(){
       }
       out+=e.html;
     });
-  } else if(!retards.length){
+  } else {
     out+='<div class="fil-jour">Aujourd\'hui</div><div class="fil-vide">Rien de prévu dans les trente jours.</div>';
   }
 
@@ -3668,23 +3589,7 @@ function buildFil(){
     loin.slice(0,6).forEach(e=>out+=e.html);
   }
 
-  if(relances.length){
-    out+='<div class="fil-jour">Sans date · à relancer</div>';
-    relances.slice(0,6).forEach(c=>{
-      const depuis=daysSince(c.relancedAt||c.createdAt);
-      out+=filEvenement({ nature:"relance", libelle:"Relance", brand:c.brand, nom:c.name,
-        detail:esc(acc(c.status))+" · sans nouvelle depuis "+depuis+" jours",
-        actes:(c.tel?'<a class="btn sm" style="padding:6px 10px" href="tel:'+esc(c.tel.replace(/\s/g,""))+'" onclick="event.stopPropagation()">Appeler</a>':"")
-          +'<button class="btn sm ghost" style="padding:6px 10px" onclick="event.stopPropagation();markRelance(\''+c.id+'\')">Relancé</button>',
-        ouvrir:"openFiche('"+c.id+"')" });
-    });
-  }
-
-  out+='<button class="btn ghost wide sm" style="margin-top:16px;position:relative" onclick="openChatList()">'
-    +'<svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-8 8H5l-2 2V12a8 8 0 0 1 8-8h2a8 8 0 0 1 8 8z"/></svg>Chat du site'
-    +'<span class="tab-dot" id="chatDot" style="display:none;position:absolute;right:14px;top:50%;transform:translateY(-50%)"></span>'
-    +'</button>';
-  out+=boutonDemandesAccueil();
+  out+=basAccueil();
 
   body.innerHTML=out;
 }
@@ -4209,6 +4114,7 @@ function majOngletGaleries(){
   /* La pastille de l'onglet du bas : des photos attendent leurs retouches. */
   const d=document.getElementById("tabGalDot");
   if(d) d.style.display=n?"block":"none";
+  const c=document.getElementById("carreRet"); if(c) c.outerHTML=carreRetouches();
 }
 
 /* ---------- l'onglet "A retoucher" ----------
@@ -5671,11 +5577,13 @@ async function openGalerie(jeton){
   dessinerGalerie();
 }
 
+/* Le numero de chaque photo, variantes comprises. */
+const nomsGal=g=>Object.fromEntries([...(g.photos||[]),...(g.bonus||[])].map(p=>[p.id,p.nom]));
 /* ret : montrer la photo retouchee, si Matt l'a deposee. */
 function vignettesGal(g,ids,notes,ret){
   const img=(id,k)=>ret&&(g.retouchees||{})[id]?GALC_API+"?g="+encodeURIComponent(g.jeton)+"&"+k+"r="+encodeURIComponent(id)+"&n="+g.retouchees[id].at
     :(k==="t"?vignetteGal:apercuGal)(g.jeton,id);
-  const nom=Object.fromEntries(g.photos.map(p=>[p.id,p.nom]));
+  const nom=nomsGal(g);
   return `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:7px;margin:10px 0">`
     +ids.map(id=>`<a href="${esc(img(id,"v"))}" target="_blank" rel="noopener" style="display:block;position:relative;text-decoration:none;color:inherit">
          ${notes&&notes[id]?`<span title="Demande de retouche" style="position:absolute;top:5px;right:5px;width:24px;height:24px;border-radius:50%;background:var(--surface);display:grid;place-items:center;font-size:13px;box-shadow:0 2px 6px -2px rgba(0,0,0,.35)">✎</span>`:""}
@@ -5735,7 +5643,7 @@ function htmlChoixGal(g,t,tour){
     autres.forEach(e=>{ h+=colis("Pour "+((e.adresse&&e.adresse.nom)||"une autre personne"),e.tiragesTexte,e.adresseTexte); });
   }
   /* Le coffret en bois et l'album (18/12/2026) : leurs photos. */
-  const pr=t.produits||{}, nomPh=Object.fromEntries((g.photos||[]).map(p=>[p.id,p.nom]));
+  const pr=t.produits||{}, nomPh=nomsGal(g);
   [["coffret","Coffret en bois · photos 13 × 18"],["album","Album photo"]].forEach(([k,titre])=>{
     const x=pr[k]; if(!x) return;
     h+=`<div class="card" style="margin-top:8px;padding:13px 15px;font-size:13.5px;line-height:1.6">
@@ -5788,18 +5696,65 @@ const motsSeancesGal=l=>l.join(" et ");
    tant que les retouches ne sont pas envoyees. */
 let galRet=null;      // { jeton, tour, enCours }
 const idsAttendusGal=(g,tour)=>{ const t=choixGal(g,tour); return (t&&t.coeurs)||[]; };
+/* DES RETOUCHES EN PLUS (25/12/2026). Matt : « Il m'arrive des fois d'en
+   mettre 16, 17 au lieu de 15 [...] c'est volontaire. » Une photo qu'elle
+   n'avait pas choisie, une variante (deux fichiers pour la meme photo) ou une
+   photo hors de la galerie : memes regles que photosEnCadeau (mbs-galeries). */
+const estBonusGal=id=>parseInt(String(id).slice(1),10)>=5001;
+function enPlusGal(g,tour){
+  const siens=new Set([...(g.passees||[]),...(g.selection?[g.selection]:[])].flatMap(t=>t.coeurs||[]));
+  const ids=Object.keys(g.retouchees||{}).filter(id=>!siens.has(id)&&(estBonusGal(id)||(g.quota&&siens.size)));
+  if(g.formule!=="duo") return ids;
+  /* Deux seances : chaque choix montre les siennes. */
+  const s=seancesDeGal(g,idsAttendusGal(g,tour)), de=Object.fromEntries([...g.photos,...(g.bonus||[])].map(p=>[p.id,p.s||""]));
+  return ids.filter(id=>!s.length||s.includes(de[id]));
+}
+function vignettesEnPlusGal(g,tour){
+  const l=enPlusGal(g,tour); if(!l.length) return "";
+  const nom=nomsGal(g), bonus=Object.fromEntries((g.bonus||[]).map(b=>[b.id,b])), n=l.length;
+  return `<div style="border-top:1px solid var(--line);margin:0 0 11px;padding-top:10px">
+      <b style="font-size:13px">${n} photo${n>1?"s":""} en plus</b>
+      <div style="color:var(--ink-3);font-size:12.5px;margin-top:2px">Un petit mot l'explique en haut de sa galerie.</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:9px 7px;margin-top:8px">`
+    +l.map(id=>{ const b=bonus[id], quoi=!b?"pas choisie par elle":b.de?"variante de "+(nom[b.de]||"sa photo"):"hors de sa galerie";
+      const img=k=>GALC_API+"?g="+encodeURIComponent(g.jeton)+"&"+k+"r="+encodeURIComponent(id)+"&n="+g.retouchees[id].at;
+      return `<div style="font-size:11.5px;line-height:1.35;text-align:center;word-break:break-word">
+        <a href="${esc(img("v"))}" target="_blank" rel="noopener"><img src="${esc(img("t"))}" loading="lazy" alt="" style="width:100%;aspect-ratio:1/1;object-fit:cover;border-radius:8px;background:var(--surface-3);display:block"></a>
+        <b style="display:block;margin-top:3px">${esc(nom[id]||id)}</b><span style="color:var(--ink-3)">${esc(quoi)}</span><br>
+        <a onclick="retirerEnPlusGal('${esc(id)}')" style="cursor:pointer;text-decoration:underline;display:inline-block;padding:3px 6px">Retirer</a></div>`; }).join("")
+    +`</div></div>`;
+}
+async function retirerEnPlusGal(id){
+  if(!galOuverte||(galRet&&galRet.enCours)) return;
+  const {g}=galOuverte;
+  if(!confirm("Retirer "+(nomsGal(g)[id]||"cette photo")+" de ses photos retouchées ?")) return;
+  try{
+    const {j}=await appelGal({action:"retouchee-retirer",g:g.jeton,id});
+    if(!j.ok){ alert(j.error==="commande"?"Cette photo est dans une commande de tirages : garde-la pour pouvoir l'imprimer.":"Cette photo n'a pas pu être retirée."); return; }
+    g.retouchees=j.retouchees; g.bonus=j.bonus;
+    dessinerGarderLiens();
+    toast("Photo retirée");
+  }catch(e){ if(e.message!=="cle") alert("Erreur : "+e.message); }
+}
+/* Redessiner sans perdre un lien colle mais pas encore envoye. */
+function dessinerGarderLiens(){
+  const l=[...document.querySelectorAll('input[id^="gdRetouches"]')].map(e=>[e.id,e.value]);
+  dessinerGalerie();
+  l.forEach(([id,v])=>{ const e=document.getElementById(id); if(e&&v) e.value=v; });
+}
 function blocRetoucheesGal(g,tour){
   if(estMattGal(g)) return "";   // la page de Matt la Photo ne les montre pas encore
   const suf=tour===""?"":"-"+tour, ids=idsAttendusGal(g,tour), en=g.retouchees||{};
-  const la=ids.length?ids.filter(id=>en[id]):Object.keys(en), n=la.length;
-  const manque=ids.filter(id=>!en[id]), nom=Object.fromEntries(g.photos.map(p=>[p.id,p.nom]));
+  const plus=enPlusGal(g,tour), la=ids.length?ids.filter(id=>en[id]):Object.keys(en).filter(id=>!plus.includes(id)), n=la.length;
+  const manque=ids.filter(id=>!en[id]), nom=nomsGal(g);
   return `<div class="card" style="padding:13px 15px;font-size:13.5px;line-height:1.55;margin-bottom:10px">
       <b style="font-size:14px">Ses photos retouchées, dans sa galerie</b>
-      ${n?`<span class="badge ${manque.length?"warn":"ok"}" style="margin-left:6px">${ids.length?n+" sur "+ids.length:n+" photo"+(n>1?"s":"")}</span>`:""}
+      ${n?`<span class="badge ${manque.length?"warn":"ok"}" style="margin-left:6px">${ids.length?n+" sur "+ids.length:n+" photo"+(n>1?"s":"")}</span>`:""}${plus.length?` <span class="badge info">+ ${plus.length} en plus</span>`:""}
       <div style="color:var(--ink-3);font-size:12.5px;margin:4px 0 9px">${n
         ?(manque.length?"Il manque : "+esc(manque.slice(0,8).map(id=>nom[id]||id).join(", "))+(manque.length>8?"...":"")+"."
                        :"Elle les verra retouchées dans sa galerie, et au mur, pour commander des tirages.")
-        :"Choisis tes retouches exportées (JPEG) : elle les verra dans sa galerie, et au mur dans un salon ou une chambre de bébé, pour lui donner envie de les imprimer. Seuls des aperçus légers partent en ligne."}</div>
+        :"Choisis tes retouches exportées (JPEG) : elle les verra dans sa galerie, et au mur dans un salon ou une chambre de bébé, pour lui donner envie de les imprimer. Tu peux en mettre plus que prévu : une autre photo, ou une variante. Seuls des aperçus légers partent en ligne."}</div>
+      ${vignettesEnPlusGal(g,tour)}
       <input type="file" id="grtFichiers${suf}" multiple accept="image/jpeg,image/png,image/webp" style="display:none" onchange="retoucheesChoisies(this,${tour===""?"''":tour})">
       <button class="btn ghost sm wide" id="grtGo${suf}" onclick="document.getElementById('grtFichiers${suf}').click()">${n?"Remplacer ou compléter":"Choisir les photos retouchées"}</button>
       <div id="grtProgres${suf}" style="margin-top:8px"></div></div>`;
@@ -5819,28 +5774,60 @@ function blocCodeGal(code,adresse,marque){
    brute, parfois avec un ajout (« MAT09502-Modifier », « MAT09502_1 »,
    « Lea - MAT09502 ») : on prend le numero le plus long qui s'y trouve en
    entier. Une photo de ce choix passe avant une autre du meme nom (deux
-   seances) ; pour une meme photo, le nom le plus court gagne (la version
-   sans ajout). */
+   seances) ; pour une meme photo, le nom le plus court est LA retouche (la
+   version sans ajout), et les autres fichiers sont des variantes, en plus
+   (25/12/2026 : avant, elles disparaissaient sans un mot).
+   Quand la photo a deja sa retouche en ligne, le meme fichier la remplace, un
+   autre s'ajoute. Une retouche deposee avant le 25/12 n'a pas garde le nom de
+   son fichier : « flous » les liste, et Matt tranche. */
 function apparierRetouchees(g,tour,noms){
-  const choix=new Set(idsAttendusGal(g,tour)), bas=x=>String(x||"").toLowerCase();
+  const choix=new Set(idsAttendusGal(g,tour)), bas=x=>String(x||"").toLowerCase(), en=g.retouchees||{};
   const photos=g.photos.map(p=>({id:p.id,n:bas(p.nom)})).filter(p=>p.n)
     .sort((a,b)=>b.n.length-a.n.length||(choix.has(b.id)?1:0)-(choix.has(a.id)?1:0));
-  const lettre=c=>!!c&&/[a-z0-9]/i.test(c), pris={}, inconnus=[];
+  const lettre=c=>!!c&&/[a-z0-9]/i.test(c), propre=i=>bas(nomDeFichierGal(noms[i]));
+  const dejaBonus=new Set((g.bonus||[]).map(b=>bas(b.nom)));
+  const par={}, pris={}, variantes=[], inconnus=[], flous=[];
   noms.forEach((nom,i)=>{
-    const f=bas(nomDeFichierGal(nom));
+    const f=propre(i);
     const p=photos.find(x=>f===x.n)||photos.find(x=>{ const k=f.indexOf(x.n); return k>=0&&!lettre(f[k-1])&&!lettre(f[k+x.n.length]); });
-    if(!p){ inconnus.push(nomDeFichierGal(nom)); return; }
-    if(!pris[p.id]||f.length<bas(nomDeFichierGal(noms[pris[p.id]])).length) pris[p.id]=i;
+    if(!p) inconnus.push(i); else (par[p.id]=par[p.id]||[]).push(i);
   });
-  return {pris,inconnus};
+  Object.entries(par).forEach(([id,l])=>{
+    l.sort((a,b)=>propre(a).length-propre(b).length||a-b);
+    const avant=en[id]&&bas(en[id].f), numero=bas((g.photos.find(p=>p.id===id)||{}).nom);
+    /* La retouche principale : celle qui porte le meme nom que la derniere
+       fois, sinon la plus courte qui n'est pas deja une variante. */
+    let tete=avant?l.find(i=>propre(i)===avant):l.find(i=>!dejaBonus.has(propre(i)));
+    if(tete===undefined&&!en[id]) tete=l[0];
+    if(tete!==undefined&&en[id]&&!avant&&propre(tete)!==numero) flous.push({id,i:tete});
+    if(tete!==undefined) pris[id]=tete;
+    l.forEach(i=>{ if(i!==tete) variantes.push({i,de:id}); });
+  });
+  return {pris,variantes,inconnus,flous};
 }
 async function retoucheesChoisies(input,tour){
   if(!galOuverte||(galRet&&galRet.enCours)) return;
   const {g}=galOuverte, suf=tour===""?"":"-"+tour;
   const {photos}=trierFichiersGal(input.files||[]); input.value="";
   if(!photos.length){ alert("Aucune photo JPEG dans ce choix."); return; }
-  const {pris,inconnus}=apparierRetouchees(g,tour,photos.map(f=>f.name));
-  const paires=Object.entries(pris).map(([id,i])=>({id,f:photos[i]}));
+  const {pris,variantes,inconnus,flous}=apparierRetouchees(g,tour,photos.map(f=>f.name));
+  const nomF=i=>nomDeFichierGal(photos[i].name), liste=l=>l.slice(0,8).join(", ")+(l.length>8?"...":"");
+  /* Il complete une galerie ou ces photos ont deja leur retouche, sous un nom
+     qu'on n'a pas garde : remplacer, ou ajouter ? */
+  if(flous.length&&photos.length<Object.keys(g.retouchees||{}).length
+     &&confirm((flous.length>1?"Ces photos ont déjà leur version retouchée":"Cette photo a déjà sa version retouchée")+" : "+liste(flous.map(x=>nomF(x.i)))+".\n\nOK : les ajouter EN PLUS, sans toucher aux autres.\nAnnuler : remplacer les anciennes."))
+    flous.forEach(x=>{ delete pris[x.id]; variantes.push({i:x.i,de:x.id}); });
+  /* Hors de sa galerie : volontaire, ou la photo d'une autre cliente glissee
+     la par erreur ? On demande, une fois, avec les noms. */
+  const connues=new Set((g.bonus||[]).map(b=>b.nom.toLowerCase())), neuves=inconnus.filter(i=>!connues.has(nomF(i).toLowerCase()));
+  const reconnues=Object.keys(pris).length+variantes.length+Object.keys(g.retouchees||{}).length;
+  let cote=[];
+  if(neuves.length&&reconnues&&!confirm((neuves.length>1?neuves.length+" photos ne sont pas":"1 photo n'est pas")+" dans sa galerie : "+liste(neuves.map(nomF))+".\n\nVérifie que "+(neuves.length>1?"ce sont bien les siennes":"c'est bien la sienne")+".\n\nOK : "+(neuves.length>1?"les ajouter":"l'ajouter")+" en plus.\nAnnuler : "+(neuves.length>1?"les":"la")+" laisser de côté.")) cote=neuves;
+  const seanceT=(seancesDeGal(g,idsAttendusGal(g,tour))[0])||"";
+  const paires=!reconnues?[]:[...Object.entries(pris).map(([id,i])=>({it:{id,f:nomF(i)},f:photos[i]})),
+    ...variantes.map(({i,de})=>({it:{plus:1,nom:nomF(i),de,s:seanceT},f:photos[i]})),
+    ...inconnus.filter(i=>!cote.includes(i)).map(i=>({it:{plus:1,nom:nomF(i),de:"",s:seanceT},f:photos[i]}))];
+  if(!paires.length&&cote.length){ toast("Rien n'a été ajouté"); return; }
   if(!paires.length){ alert("Aucune de ces photos n'est reconnue. Leur nom doit garder le numéro de la photo d'origine (par exemple "+((g.photos[0]||{}).nom||"MAT09502")+")."); return; }
   const go=document.getElementById("grtGo"+suf), pr=document.getElementById("grtProgres"+suf);
   const dire=t=>{ const e=document.getElementById("grtProgres"+suf); if(e) e.innerHTML=t; };
@@ -5855,19 +5842,19 @@ async function retoucheesChoisies(input,tour){
       for(let k=0;k<3;k++){
         try{
           const {statut,j}=await appelGal({action:"retouchees",g:g.jeton,items:paquet});
-          if(j&&j.ok){ g.retouchees=j.retouchees; const non=new Set(j.refusees||[]); paquet.forEach(it=>{ if(non.has(it.id)) rates.push(it.id); else faites++; }); paquet=[]; poids=0; return; }
+          if(j&&j.ok){ g.retouchees=j.retouchees; g.bonus=j.bonus||[]; const non=new Set(j.refusees||[]); paquet.forEach(it=>{ const k=it.plus?it.nom:it.id; if(non.has(k)) rates.push(k); else faites++; }); paquet=[]; poids=0; return; }
           dernier=new Error("le serveur a répondu "+statut);
         }catch(e){ dernier=e; if(e.message==="cle") throw e; }
         await new Promise(ok=>setTimeout(ok,1500*(k+1)));
       }
       throw dernier;
     };
-    for(const {id,f} of paires){
+    for(const {it,f} of paires){
       dire(`<div style="font-size:12.5px;color:var(--ink-2)">Photo ${faites+paquet.length+1} sur ${paires.length} : ${esc(nomDeFichierGal(f.name))}</div>`);
-      let a; try{ a=await allegerPhotoGal(f,null); }catch(e){ rates.push(id); continue; }
+      let a; try{ a=await allegerPhotoGal(f,null); }catch(e){ rates.push(it.plus?it.nom:it.id); continue; }
       const taille=a.t.length+a.v.length;
       if(paquet.length&&(paquet.length>=GAL_ENVOI_MAX_PHOTOS||poids+taille>GAL_ENVOI_MAX_OCTETS)) await vider();
-      paquet.push({id,t:a.t,v:a.v,r:a.r}); poids+=taille;
+      paquet.push({...it,t:a.t,v:a.v,r:a.r}); poids+=taille;
     }
     await vider();
   }catch(e){ erreur=e.message==="cle"?"":e.message; }
@@ -5877,10 +5864,10 @@ async function retoucheesChoisies(input,tour){
   if(galOuverte&&galOuverte.g===g&&document.getElementById("grtProgres"+suf)){
     dessinerGalerie();
     const c2=document.getElementById("gdRetouches"+suf); if(c2&&lien) c2.value=lien;
-    const nom=Object.fromEntries(g.photos.map(p=>[p.id,p.nom])), bouts=[];
+    const nom=nomsGal(g), bouts=[];
     if(erreur) bouts.push(`<span style="color:var(--danger)">Envoi interrompu (${esc(erreur)}). Choisis à nouveau les photos pour finir.</span>`);
     if(rates.length) bouts.push(`<span style="color:var(--danger)">Illisible${rates.length>1?"s":""} : ${esc(rates.map(id=>nom[id]||id).join(", "))}.</span>`);
-    if(inconnus.length) bouts.push(`Pas dans sa galerie, laissée${inconnus.length>1?"s":""} de côté : ${esc(inconnus.slice(0,6).join(", "))}${inconnus.length>6?"...":""}.`);
+    if(cote.length) bouts.push(`Pas dans sa galerie, laissée${cote.length>1?"s":""} de côté : ${esc(liste(cote.map(nomF)))}.`);
     const e=document.getElementById("grtProgres"+suf);
     if(e&&bouts.length) e.innerHTML=`<div style="font-size:12.5px;line-height:1.5;color:var(--ink-2)">${bouts.join("<br>")}</div>`;
     if(e) e.scrollIntoView({block:"center"});
@@ -8668,7 +8655,7 @@ function nouvelleSeanceLe(d){
    annulees). La fiche, l'historique et les paiements restent : avant,
    il fallait supprimer la seance (plus de trace) ou la fiche (tout
    perdu). Si un solde etait encore attendu, on peut cesser de le
-   reclamer, sinon il reviendrait dans "Soldes en retard".
+   reclamer.
    ============================================================ */
 function seancesAnnulables(){
   const t=todayStr();
@@ -9161,6 +9148,7 @@ function openAddMenu(){
       <div class="add-fam">Clientes</div>
       ${b("openClientEdit(null)","client","Nouveau client")}
       ${b("openTaskEdit(null)","rappel","Nouveau rappel")}
+      ${b("openRappels()","rappel","Mes rappels")}
       <div class="add-fam">Ventes et paiements</div>
       ${b("openPayEdit(null)","paiement","Nouveau paiement")}
       ${b("openLienResa()","lien","Créer un lien de réservation")}
@@ -9875,8 +9863,7 @@ function renderReglages(){
       <div class="card" style="padding:16px">
         <div style="font-size:13.5px;color:var(--ink-2);margin-bottom:12px;line-height:1.55">
           <b>Le fil</b> remplace les sections de l'accueil par une seule liste rangée par date :
-          séances, rappels, soldes attendus et mariages se lisent au jour où ils comptent.
-          Ce qui est en retard reste au-dessus, ce qui n'a pas de date est regroupé en bas.
+          séances, appels et mariages se lisent au jour où ils comptent.
           Tu peux revenir à l'ancien accueil quand tu veux, rien n'est perdu.
         </div>
         <div style="display:flex;gap:9px">

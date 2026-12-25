@@ -14,6 +14,7 @@
 //   POST {action:"quota", g, quota}                : le total de retouches comprises
 //   POST {action:"transfert", g, lien, seance}     : remplacer le lien "tout telecharger"
 //   POST {action:"retouches", g, lien, prevenir, tour} : le lien des photos retouchees
+//   POST {action:"retouchee-retirer", g, id} : enlever une retouche en plus
 //   POST {action:"retouchees", g, items:[{id, t, v, r}]} : les apercus des photos RETOUCHEES, montres a la
 //        cliente une fois les retouches envoyees (tableaux au mur, tirages)
 //   POST {action:"couverture", g, id, seance}      : la photo de bienvenue (d'une seance)
@@ -30,7 +31,7 @@ import { galerieStore, creerGalerie, lireGalerie, enregistrer, supprimerGalerie,
          normaliserJeton, idPhotoValide, ajouterSeance, nouveauChoix, quotaSaisi, comprisesDe,
          ajouterPhotos, seanceDAjout, dernierNumero, nomDePhoto, PHOTOS_MAX_GALERIE,
          POIDS_MAX_VIGNETTE, POIDS_MAX_APERCU, IMAGES_PAR_ENVOI, produitsPropres,
-         poserCode, blocCodeMail } from "../mbs-galeries.mjs";
+         poserCode, blocCodeMail, poserBonus } from "../mbs-galeries.mjs";
 import { crmStore, loadData } from "../mbs-lib.mjs";
 import { inclusPropre } from "../mbs-panier.mjs";
 import { sendMail } from "../mbs-mail.mjs";
@@ -369,16 +370,38 @@ export default async (request) => {
     g.retouchees = g.retouchees || {};
     const now = Date.now();
     for (const it of items) {
-      const id = String((it && it.id) || "");
       const t = image(it && it.t, POIDS_MAX_VIGNETTE), v = image(it && it.v, POIDS_MAX_APERCU);
+      let id = String((it && it.id) || "");
+      /* plus : une variante, ou une photo hors de la galerie (25/12/2026).
+         Elle recoit son numero ici, une fois ses images verifiees. */
+      if (it && it.plus) {
+        const b = t && v && String(it.nom || "").trim() ? poserBonus(g, { nom: it.nom, de: String(it.de || ""), s: String(it.s || "") }) : null;
+        if (!b) { refusees.push(String(it.nom || "")); continue; }
+        id = b.id; connues.add(id);
+      }
       if (!idPhotoValide(id) || !connues.has(id) || !t || !v) { refusees.push(id); continue; }
       await store.set("tr-" + g.jeton + "-" + id, t);
       await store.set("vr-" + g.jeton + "-" + id, v);
       const r = Number(it.r);
       g.retouchees[id] = { r: r > 0.2 && r < 5 ? Math.round(r * 1000) / 1000 : 0, at: now };
+      /* Le fichier d'origine : redonne, il remplace ; un autre fichier de la
+         meme photo est une variante. */
+      if (it.f) g.retouchees[id].f = nomDePhoto(it.f);
     }
     await enregistrer(store, g);
-    return json({ ok: true, retouchees: g.retouchees, refusees });
+    return json({ ok: true, retouchees: g.retouchees, bonus: g.bonus || [], refusees });
+  }
+  /* Matt retire une photo en plus. Pas si elle est dans une commande de
+     tirages : il doit pouvoir la retrouver pour l'imprimer. */
+  if (corps.action === "retouchee-retirer") {
+    const id = String(corps.id || "");
+    if (!idPhotoValide(id) || !(g.retouchees || {})[id]) return json({ ok: false, error: "photo" }, 404);
+    if ([...(g.commandes || []), ...(g.passees || []), ...(g.selection ? [g.selection] : [])].some(c => (c.tirages || {})[id])) return json({ ok: false, error: "commande" }, 409);
+    delete g.retouchees[id];
+    g.bonus = (g.bonus || []).filter(b => b.id !== id);
+    await enregistrer(store, g);
+    for (const k of ["tr-", "vr-"]) { try { await store.delete(k + g.jeton + "-" + id); } catch (e) {} }
+    return json({ ok: true, retouchees: g.retouchees, bonus: g.bonus });
   }
 
   if (corps.action === "retouches") {

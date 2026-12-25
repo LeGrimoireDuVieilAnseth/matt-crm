@@ -98,7 +98,7 @@ export function quotaRestant(g) {
 }
 /* Les photos deja choisies (et retouchees, ou en cours) : on ne les
    rechoisit pas. */
-export const dejaChoisies = (g) => new Set((g.passees || []).flatMap(t => t.coeurs || []));
+export const dejaChoisies = (g) => new Set([...(g.passees || []).flatMap(t => t.coeurs || []), ...((g.passees || []).length ? (cadeauxVus(g) || {}).photos || [] : [])]);
 /* Les seances d'une liste de photos, dans l'ordre grossesse puis naissance. */
 export function seancesDe(g, ids) {
   const s = new Set(g.photos.filter(p => ids.includes(p.id)).map(p => p.s).filter(Boolean));
@@ -379,7 +379,7 @@ export function produitsPropres(o) {
 /* Des photos de la galerie, sans doublon (le coffret et l'album peuvent
    reprendre des photos deja choisies a un premier choix). */
 export function photosPropres(g, ids, max) {
-  const ok = new Set(g.photos.map(p => p.id));
+  const ok = new Set(toutesPhotos(g).map(p => p.id));
   return [...new Set((Array.isArray(ids) ? ids : []).map(String))].filter(id => ok.has(id)).slice(0, max);
 }
 
@@ -393,6 +393,69 @@ export function photosPropres(g, ids, max) {
    g.retouchees : { p004: { r, at } }, les apercus des photos RETOUCHEES
    (images tr- et vr-, meme taille que les autres), deposes par le CRM. La
    pleine qualite reste chez SwissTransfer. */
+/* ---------- DES RETOUCHES EN PLUS (25/12/2026, Matt) ----------
+   « Il m'arrive des fois d'en mettre 16, 17 au lieu de 15 [...] c'est
+   volontaire. » Trois sortes : une photo de la galerie qu'elle n'avait pas
+   choisie, une VARIANTE (deux fichiers pour la meme photo : un autre cadrage,
+   un autre style), ou une photo qui n'etait pas dans la galerie.
+   La premiere a deja son numero. Les deux autres sont dans g.bonus :
+   [{ id, nom, de (la photo dont c'est la variante, ou ""), s }], numerotees a
+   partir de p5001 (une galerie s'arrete a 800 photos). Elles restent hors de
+   g.photos : ni coeur, ni quota, ni compte de photos ne les voient. Leurs
+   images sont celles des retouches (tr- et vr-). */
+export const BONUS_MAX = 60;
+const BONUS_DEPART = 5001;
+export const idBonus = (id) => idPhotoValide(id) && parseInt(String(id).slice(1), 10) >= BONUS_DEPART;
+/* Toutes ses photos, variantes comprises : pour nommer un tirage. */
+export const toutesPhotos = (g) => [...g.photos, ...(g.bonus || [])];
+/* La photo en plus de ce nom, creee si elle n'existe pas (la redonner la
+   remplace). null : la galerie en a deja trop. */
+export function poserBonus(g, { nom, de, s }) {
+  const n = nomDePhoto(nom), liste = g.bonus = g.bonus || [];
+  const deja = liste.find(b => b.nom.toLowerCase() === n.toLowerCase());
+  if (deja) return deja;
+  if (liste.length >= BONUS_MAX) return null;
+  const origine = g.photos.find(p => p.id === de);
+  const num = liste.reduce((m, b) => Math.max(m, parseInt(b.id.slice(1), 10) || 0), BONUS_DEPART - 1) + 1;
+  const b = { id: "p" + num, nom: n, de: origine ? origine.id : "" };
+  /* Galerie a deux seances : elle se range avec sa photo, sinon avec la
+     seance que Matt est en train de livrer. */
+  const cles = (g.seances || []).map(x => x.cle);
+  const seance = (origine && origine.s) || (cles.includes(s) ? s : cles[cles.length - 1]) || "";
+  if (seance) b.s = seance;
+  liste.push(b);
+  return b;
+}
+/* Les photos de tous ses choix. */
+const deSesChoix = (g) => new Set([...(g.passees || []), ...(g.selection ? [g.selection] : [])].flatMap(t => t.coeurs || []));
+/* Retouchees sans qu'elle les ait choisies. En Prestige (sans limite), ou
+   quand elle n'a rien choisi, une photo de la galerie retouchee fait partie
+   de la formule : seules les variantes et les photos ajoutees comptent. */
+export function photosEnCadeau(g) {
+  const siennes = deSesChoix(g);
+  return Object.keys(g.retouchees || {}).filter(id => !siennes.has(id) && (idBonus(id) || (!!g.quota && siennes.size > 0)));
+}
+/* Les retouches qu'elle peut voir : rien tant que Matt n'a pas envoye. Dans
+   une galerie a deux seances, la suivante reste cachee pendant qu'il la
+   depose, meme si la premiere est deja livree. */
+export function retoucheesVisibles(g) {
+  if (!retouchesPretes(g)) return [];
+  const attente = [...(g.passees || []).filter(t => !t.retouches), ...(g.selection && !g.retouches ? [g.selection] : [])];
+  const cachees = new Set(attente.flatMap(t => t.coeurs || [])), siennes = deSesChoix(g);
+  const dernier = Math.max(g.retouches ? g.retouchesAt || 0 : 0, ...(g.passees || []).filter(t => t.retouches).map(t => t.retouchesAt || 0));
+  return Object.keys(g.retouchees || {}).filter(id => !cachees.has(id)
+    && (siennes.has(id) || !attente.length || (g.retouchees[id].at || 0) <= dernier));
+}
+/* Le petit mot de sa galerie : combien en plus, lesquelles sont des
+   variantes, et combien sont OFFERTES. Une cliente qui a choisi moins de
+   photos que sa formule n'en comprend : les premieres completent la formule. */
+export function cadeauxVus(g) {
+  const vues = new Set(retoucheesVisibles(g)), photos = photosEnCadeau(g).filter(id => vues.has(id));
+  if (!photos.length) return null;
+  const de = Object.fromEntries((g.bonus || []).map(b => [b.id, b.de]));
+  const manque = g.quota && g.formule !== "duo" ? Math.max(0, g.quota - deSesChoix(g).size) : 0;
+  return { photos, variantes: photos.filter(id => de[id]), offertes: g.quota ? Math.max(0, photos.length - manque) : 0 };
+}
 export const COMMANDES_MAX = 30;
 export const retouchesPretes = (g) => !!(g.retouches || (g.passees || []).some(t => t.retouches));
 /* Des tirages peuvent se commander a part : son choix est fait, et des
@@ -427,6 +490,8 @@ export function vuePublique(g) {
      d'en deposer les photos. */
   const cachees = new Set((g.seances || []).filter(x => !x.prete).map(x => x.cle));
   const recues = new Set(g.recues || []);
+  const retouchees = new Set(retoucheesVisibles(g));
+  const enPlus = (g.bonus || []).filter(b => retouchees.has(b.id)).map(b => ({ id: b.id, nom: b.nom, r: g.retouchees[b.id].r || 0, bonus: true, de: b.de, ...(b.s ? { s: b.s } : {}) }));
   /* Les photos offertes par Matt : ce qui depasse les formules. */
   const offertes = (g.quota && g.quotaFormule > 0) ? Math.max(0, g.quota - g.quotaFormule) : 0;
   return {
@@ -443,7 +508,9 @@ export function vuePublique(g) {
     montees: monteesPossibles(g),
     /* Le coffret et l'album deja regles a la reservation. */
     produitsInclus: produitsPropres(g.produitsInclus),
-    photos: g.photos.filter(p => recues.has(p.id) && !(p.s && cachees.has(p.s))),
+    /* Une variante se range juste apres sa photo ; les autres, a la fin. */
+    photos: [...g.photos.filter(p => recues.has(p.id) && !(p.s && cachees.has(p.s))).flatMap(p => [p, ...enPlus.filter(b => b.de === p.id)]),
+      ...enPlus.filter(b => !b.de)],
     coeurs: g.coeurs || [],
     /* Les demandes de retouche en cours, photo par photo. */
     notes: g.notes || {},
@@ -453,7 +520,8 @@ export function vuePublique(g) {
     /* Apres les retouches (23/12/2026) : les photos retouchees a montrer (n :
        leur version, pour que le navigateur ne garde pas l'ancienne), et ses
        commandes de tirages. Ni adresse, ni code de paiement. */
-    retouchees: retouchesPretes(g) ? Object.fromEntries(Object.entries(g.retouchees || {}).map(([id, x]) => [id, { r: x.r || 0, n: x.at || 0 }])) : {},
+    retouchees: Object.fromEntries([...retouchees].map(id => [id, { r: g.retouchees[id].r || 0, n: g.retouchees[id].at || 0 }])),
+    cadeaux: cadeauxVus(g),
     tiragesApres: tiragesApresOuverts(g),
     /* Son code « Ma galerie » : la page le lui rappelle. */
     code: g.code || "",
@@ -483,7 +551,7 @@ export function vuePublique(g) {
    panier du comptoir les veut taille par taille, avec les numeros. On garde
    les deux : le detail pour le CRM, les totaux pour le prix. */
 export function tiragesParTaille(g, tirages, tailles) {
-  const nom = Object.fromEntries(g.photos.map(p => [p.id, p.nom]));
+  const nom = Object.fromEntries(toutesPhotos(g).map(p => [p.id, p.nom]));
   const totaux = {}, numeros = {}, detail = [];
   const cles = tailles.map(t => t.cle);
   for (const [id, q] of Object.entries(tirages || {})) {
@@ -735,7 +803,7 @@ export async function supprimerGalerie(store, g) {
    l'adresse (lignes du lien de paiement) ; on ne les repete pas. */
 export function texteSelection(g, { photosSeules = false } = {}) {
   const s = g.selection; if (!s) return "";
-  const nom = Object.fromEntries(g.photos.map(p => [p.id, p.nom]));
+  const nom = Object.fromEntries(toutesPhotos(g).map(p => [p.id, p.nom]));
   const lignes = [];
   const n = s.coeurs.length, pl = n > 1 ? "s" : "";
   /* Ce qui est compris : sur ce qui restait, si un premier choix a deja
