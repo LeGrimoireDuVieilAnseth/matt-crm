@@ -1292,6 +1292,9 @@ const STATUS_STYLE = {
 const SEANCE_STATUS = ["A venir","Confirmee","Faite","Annulee"];
 /* Creneaux proposes a la reservation sur mybabyshoot.fr. */
 const MBS_SLOTS = ["10:30","14:30","18:00"];
+/* Le dimanche, pas de matin (25/12/2026) : le meme que SLOTS_DIMANCHE dans mbs-lib.mjs. */
+const MBS_SLOTS_DIMANCHE = ["14:30","18:00"];
+function creneauxSiteDuJour(d){ return d&&parseDate(d).getDay()===0 ? MBS_SLOTS_DIMANCHE : MBS_SLOTS; }
 /* Quels creneaux du site une seance a cette heure va-t-elle occuper ?
    Meme regle que le serveur (mbs-lib.mjs) : chevauchement de moins de 2 h.
    Sans heure, la journee entiere est prise. */
@@ -7883,9 +7886,9 @@ function majInfoCreneau(){
     return;
   }
   const t=document.getElementById("sTime").value;
-  const b=creneauxBloques(t);
+  const duJour=creneauxSiteDuJour(document.getElementById("sDate").value), b=creneauxBloques(t).filter(x=>duJour.includes(x));
   if(!t){ info.textContent="Sans heure, la journée entière sera bloquée sur le site."; return; }
-  if(!b.length){ info.textContent="Attention : cette heure ne recouvre aucun créneau, le site continuera à proposer 10h30, 14h30 et 18h00 ce jour-là."; return; }
+  if(!b.length){ info.textContent="Attention : cette heure ne recouvre aucun créneau, le site continuera à proposer "+duJour.map(x=>x.replace(":","h")).join(", ").replace(/, ([^,]*)$/," et $1")+" ce jour-là."; return; }
   info.textContent="Le site ne proposera plus : "+b.map(x=>x.replace(":","h")).join(", ")+".";
 }
 function saveSeance(id){
@@ -8562,10 +8565,10 @@ function effetBlocageHtml(d,deb,fin,journee,dateFin){
   let h;
   if(journee) h=`Sur le site, <b>plus aucune réservation</b> ${periode?"pendant toute la période":"ce jour-là"}.`;
   else {
-    const touches=creneauxSiteTouches(deb,fin);
+    const creneaux=periode?MBS_SLOTS:creneauxSiteDuJour(d), touches=creneauxSiteTouches(deb,fin).filter(t=>creneaux.includes(t));
     h=touches.length
-      ? `Sur le site, ${periode?"chaque jour de la période":"ce jour-là"}, <b>plus de réservation à ${touches.map(t=>hhmmAgenda(minutesAgenda(t))).join(" ni à ")}</b>${touches.length<MBS_SLOTS.length?" ; "+MBS_SLOTS.filter(t=>touches.indexOf(t)<0).map(t=>hhmmAgenda(minutesAgenda(t))).join(" et ")+" reste"+(MBS_SLOTS.length-touches.length>1?"nt":"")+" ouvert"+(MBS_SLOTS.length-touches.length>1?"s":""):""}.`
-      : `Aucun créneau du site n'est touché (${MBS_SLOTS.map(t=>hhmmAgenda(minutesAgenda(t))).join(", ")} restent ouverts) : ce blocage te sert de repère dans l'agenda.`;
+      ? `Sur le site, ${periode?"chaque jour de la période":"ce jour-là"}, <b>plus de réservation à ${touches.map(t=>hhmmAgenda(minutesAgenda(t))).join(" ni à ")}</b>${touches.length<creneaux.length?" ; "+creneaux.filter(t=>touches.indexOf(t)<0).map(t=>hhmmAgenda(minutesAgenda(t))).join(" et ")+" reste"+(creneaux.length-touches.length>1?"nt":"")+" ouvert"+(creneaux.length-touches.length>1?"s":""):""}.`
+      : `Aucun créneau du site n'est touché (${creneaux.map(t=>hhmmAgenda(minutesAgenda(t))).join(", ")} restent ouverts) : ce blocage te sert de repère dans l'agenda.`;
     if(!SUPPLEMENTS_EN_LIGNE&&!periode&&x.getDay()===0) h+=` Le site n'ouvre le dimanche qu'en décembre.`;
   }
   // une seance deja posee sur la plage : on le dit, le blocage ne l'annule pas
@@ -9319,7 +9322,7 @@ function signatureLienResa(){
    JUMEAUX dans mbs-lib.mjs : il s'ajoute au tarif de depart (le prix barre, et le plafond du montant final). */
 const JUMEAUX_CRM=100;
 /* L'interrupteur des supplements (jumeaux, dimanches de 2027) : le meme que SUPPLEMENTS_EN_LIGNE dans mbs-lib.mjs. */
-const SUPPLEMENTS_EN_LIGNE=false;
+const SUPPLEMENTS_EN_LIGNE=true;
 function jumeauxLienResa(){
   return SUPPLEMENTS_EN_LIGNE && ["naissance","bebe","duo"].includes(document.getElementById("lrSeance").value) && document.getElementById("lrJum").checked;
 }

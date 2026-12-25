@@ -189,7 +189,7 @@ const SYSTEMS = {
    que TARIFS et GRILLE_2027. */
 /* Les supplements (jumeaux, dimanches de 2027) : dits seulement quand l'interrupteur de mbs-lib.mjs est ouvert. */
 const SUPPLEMENTS_CHAT = SUPPLEMENTS_EN_LIGNE ? {
-  DIMANCHES: ` Le DIMANCHE aussi, aux memes heures et pour toutes les formules (Mini-shoot, Confort, Prestige, pack) : le dimanche 27 decembre 2026 est SANS supplement ; a partir de janvier 2027, tous les dimanches sont ouverts avec un supplement de 50 euros, quelle que soit la formule. Ce supplement se regle avec le solde, le jour de la seance (l'acompte ne change pas) ; avec un bon cadeau ou un code, il se regle en ligne pour confirmer. Un dimanche peut etre deja pris ou ferme : le calendrier du site fait foi.`,
+  DIMANCHES: ` Le DIMANCHE aussi, l'apres-midi seulement, a 14h30 ou 18h00 (jamais le matin), et pour toutes les formules (Mini-shoot, Confort, Prestige, pack) : le dimanche 27 decembre 2026 est SANS supplement ; a partir de janvier 2027, tous les dimanches sont ouverts avec un supplement de 50 euros, quelle que soit la formule. Ce supplement se regle avec le solde, le jour de la seance (l'acompte ne change pas) ; avec un bon cadeau ou un code, il se regle en ligne pour confirmer. Un dimanche peut etre deja pris ou ferme : le calendrier du site fait foi.`,
   JUMEAUX: `LES JUMEAUX
 Pour des jumeaux, une seance naissance ou bebe coute 100 euros de plus, quelle
 que soit la formule : il y a deux bebes a installer, a nourrir et a endormir,
@@ -202,7 +202,7 @@ Si quelqu'un parle de jumeaux, dis-le lui simplement et gentiment.
 
 `
 } : {
-  DIMANCHES: " Le dimanche 27 decembre 2026 est ouvert aussi, aux memes heures et pour toutes les formules, SANS supplement, y compris avec un bon cadeau ou un code. En dehors de lui, le studio est ferme le dimanche : le calendrier du site fait foi.",
+  DIMANCHES: " Le dimanche 27 decembre 2026 est ouvert aussi, a 14h30 ou 18h00 seulement, et pour toutes les formules, SANS supplement, y compris avec un bon cadeau ou un code. En dehors de lui, le studio est ferme le dimanche : le calendrier du site fait foi.",
   JUMEAUX: ""
 };
 const PRIX_CHAT = {
@@ -266,7 +266,7 @@ qui changera : 250, 350 ou 450 euros.
 
 LES DIMANCHES
 Le dimanche 27 decembre 2026 est ouvert SANS supplement, pour toutes les
-formules, aux heures habituelles (10h30, 14h30, 18h00), aussi avec un bon
+formules, a 14h30 ou 18h00 (jamais le matin), aussi avec un bon
 cadeau ou un code. ${SUPPLEMENTS_EN_LIGNE ? "A partir de janvier 2027, tous les dimanches sont ouverts, avec un supplement de 50 euros. " : ""}Pour les voir : bouton "reserver".
 Il n'y a pas (ou plus) de seance courte de 45 minutes le dimanche : ne jamais en proposer.
 Le Mini-shoot est la premiere formule du studio (290 euros, 190 pendant

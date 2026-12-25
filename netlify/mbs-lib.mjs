@@ -13,6 +13,11 @@ export const PLACE      = "Studio, 16 chemin du Buisset, 69350 La Mulatière";
 export const OPEN_DAYS = [1, 2, 3, 4, 5, 6];
 // Creneaux fixes proposes chaque jour ouvre.
 export const SLOTS = ["10:30", "14:30", "18:00"];
+/* Le dimanche, pas de matin (Matt, 25/12/2026 : « uniquement le creneau de 14h30 et 18h »). SLOTS reste la liste de tous
+   les creneaux possibles : une seance deja posee un dimanche a 10 h 30 garde sa place.
+   A garder identique a MBS_SLOTS_DIMANCHE dans index.html (CRM). Le site, lui, recoit ses heures d'ici. */
+export const SLOTS_DIMANCHE = ["14:30", "18:00"];
+export function creneauxDuJour(date){ return weekdayOf(date) === 0 ? SLOTS_DIMANCHE : SLOTS; }
 // Delai minimum avant une seance : on ne propose pas les dates trop proches.
 export const MIN_LEAD_DAYS = 1;
 // Horizon de reservation : on propose les creneaux jusqu'a X jours en avant.
@@ -256,10 +261,10 @@ export const DIMANCHES_DECEMBRE = {
   fenetre: 240   // minutes : le creneau d'une seance habituelle, face a un mini-shoot
 };
 /* L'INTERRUPTEUR DES DEUX SUPPLEMENTS (25/12/2026) : jumeaux et dimanches de 2027. Tout est code et essaye, mais Matt a
-   d'abord voulu mettre en ligne « juste » le nouveau style des formules. A false, rien n'existe pour la cliente : pas de
-   question, pas de dimanche en 2027, pas un mot dans le chat. Pour les ouvrir : true ICI, dans js/app.js, reserver.html
-   et index.html (CRM), et les phrases de legal.html (gardees dans Outils/supplements en reserve). */
-export const SUPPLEMENTS_EN_LIGNE = false;
+   d'abord voulu mettre en ligne « juste » le nouveau style des formules. ALLUME le 25/12/2026 (« oui, tu peux deja le
+   mettre en place »). A false, rien n'existe pour la cliente : pas de question, pas de dimanche en 2027, pas un mot dans
+   le chat. Le meme chiffre dans js/app.js, reserver.html et index.html (CRM) ; et les phrases de legal.html. */
+export const SUPPLEMENTS_EN_LIGNE = true;
 /* TOUS LES DIMANCHES (demande de Matt, 25/12/2026 : « j'aimerais continuer d'ouvrir les dimanches ») : a partir de
    janvier 2027, le studio ouvre chaque dimanche, aux heures de la semaine, avec un supplement de 50 euros. Les
    dimanches de decembre 2026 restent SANS supplement, comme annonce sur le site. Un dimanche que Matt veut garder
@@ -357,7 +362,7 @@ export function miniLibre(data, date, time, now = Date.now()){
 }
 /* Une seance habituelle un dimanche de decembre : libre si rien ne la chevauche (seance, mini-shoot, paiement en cours). */
 export function dimancheLibre(data, date, time, now = Date.now()){
-  return dimancheDecembre(date) && SLOTS.includes(String(time || "")) && !quiOccupeDimanche(data, date, time, false)
+  return dimancheDecembre(date) && creneauxDuJour(date).includes(String(time || "")) && !quiOccupeDimanche(data, date, time, false)
     && !verrouDimanche(data, date, time, false, now) && !bloqueDimanche(data, date, time, false)
     && !mariageConfirme(data, date);
 }
@@ -431,7 +436,7 @@ export function addDaysISO(iso, n){
 
 export function isValidSlot(date, time){
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date || "")) return false;
-  if (!SLOTS.includes(time)) return false;
+  if (!creneauxDuJour(date).includes(time)) return false;
   /* le dimanche : ceux de decembre 2026, puis tous a partir de janvier 2027 (dimancheOuvert) */
   if (!OPEN_DAYS.includes(weekdayOf(date)) && !dimancheOuvert(date)) return false;
   return true;
@@ -580,8 +585,8 @@ export function computeAvailability(data, now = Date.now()){
     if (!OPEN_DAYS.includes(weekdayOf(date)) && !dimancheOuvert(date)) continue;
     if (mariageConfirme(data, date)) continue;   // journee prise par un mariage
     const slots = dimancheDecembre(date)
-      ? SLOTS.filter(t => dimancheLibre(data, date, t, now))
-      : SLOTS.filter(t => !isBooked(data, date, t) && !isLocked(data, date, t, now) && !isBlocked(data, date, t));
+      ? creneauxDuJour(date).filter(t => dimancheLibre(data, date, t, now))
+      : creneauxDuJour(date).filter(t => !isBooked(data, date, t) && !isLocked(data, date, t, now) && !isBlocked(data, date, t));
     if (slots.length) days.push({ date, slots });
   }
   return days;
