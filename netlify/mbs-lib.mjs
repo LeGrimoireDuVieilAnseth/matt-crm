@@ -95,7 +95,7 @@ export const TARIFS = {
   duo:    { essentiel: 590, confort: 690, prestige: 890 }
 };
 
-/* LA GRILLE 2027 (demande de Matt, 25/12/2026) : elle prend le relais TOUTE SEULE le 27 decembre 2026 a 0 h, heure
+/* LA GRILLE 2027 (demande de Matt, 25/12/2026) : elle prend le relais TOUTE SEULE le 26 decembre 2026 a 0 h, heure
    de Paris, au moment ou s'arrete l'offre de Noel (REMISE_NOEL). Avant cette date, TARIFS ; apres, celle-ci.
    - grossesse et bebe : 190, 290, 390 ; naissance : 250, 350, 450. « Ce n'est pas le meme temps, ce n'est pas les
      memes efforts » : une naissance est plus chere, et rien ne doit laisser croire le contraire ;
@@ -105,7 +105,7 @@ export const TARIFS = {
    du jour de la commande. Vide = l'ancienne (TARIFS).
    A garder identique a GRILLE_2027 dans js/app.js (site) et dans l'index.html du CRM. */
 export const GRILLE_2027 = {
-  depuis: "2026-12-27",
+  depuis: "2026-12-26",
   autres:    { minishoot: 190, essentielle: 190, confort: 290, prestige: 390 },
   naissance: { minishoot: 250, essentielle: 250, confort: 350, prestige: 450 },
   remisePack: 60,
@@ -192,14 +192,14 @@ export const OFFRE_MINI = {
    (grossesse, naissance, bebe, famille) et sur son bon cadeau, appliques
    d'office et affiches prix barre sur le site. Le pack a ses propres prix
    de Noel (prixPaireDuo). Ce qui compte, c'est la date de la COMMANDE :
-   reservee ou achetee jusqu'au 26 decembre inclus, la seance peut avoir
-   lieu en mars. Le 27, retour aux prix habituels.
+   reservee ou achetee jusqu'au 25 decembre inclus (Matt a avance la fin d'un jour, le 26/12/2026), la seance peut avoir
+   lieu en mars. Le 26, place a la grille 2027.
    La remise demarre quand Matt allume l'habillage de Noel dans son CRM : un
    seul geste lance la deco, l'encadre du site et les prix.
    Un code promo ne s'y ajoute pas (des partenaires distribuent des codes de
    100 euros) ; un bon cadeau reste utilisable, c'est un paiement.
    A garder identique a REMISE_NOEL dans app.js. */
-export const REMISE_NOEL = { montant: 100, jusquau: "2026-12-26" };
+export const REMISE_NOEL = { montant: 100, jusquau: "2026-12-25" };
 export async function remiseNoelActive({ jour = todayISOParis(), theme } = {}){
   if (jour > REMISE_NOEL.jusquau) return false;
   if (theme === undefined) {

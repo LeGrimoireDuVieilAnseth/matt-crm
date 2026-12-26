@@ -184,7 +184,7 @@ const SYSTEMS = {
   "maison-lumiere": MAISON_LUMIERE + COMMUN
 };
 
-/* LES PRIX QUE L'ASSISTANT ANNONCE (25/12/2026) : l'ancienne grille jusqu'au 26 decembre 2026, la grille 2027 ensuite,
+/* LES PRIX QUE L'ASSISTANT ANNONCE (25/12/2026) : l'ancienne grille jusqu'au 25 decembre 2026, la grille 2027 ensuite,
    sans rien toucher (GRILLE_2027 et grilleDuJour, mbs-lib.mjs ; mbs-chat.js passe la grille du jour). Memes chiffres
    que TARIFS et GRILLE_2027. */
 /* Les supplements (jumeaux, dimanches de 2027) : dits seulement quand l'interrupteur de mbs-lib.mjs est ouvert. */

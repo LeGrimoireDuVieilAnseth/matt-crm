@@ -109,7 +109,7 @@ export default async (request) => {
      Une reservation avec un bon cadeau seul ne passe pas par le
      configurateur, sa formule vient du bon et non du navigateur. */
   let total = 0, affiche = null, remiseNoel = 0, packNoel = false;
-  /* Une seule lecture du jour : a minuit, le 27 decembre, la grille et l'offre de Noel changent ensemble. */
+  /* Une seule lecture du jour : a minuit, le 26 decembre, la grille et l'offre de Noel changent ensemble. */
   const jour = todayISOParis();
   let grille = grilleDuJour(jour);
   /* Un lien a prix convenu (reserver.html) n'envoie pas de formule : elle
