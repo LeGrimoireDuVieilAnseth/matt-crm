@@ -4,7 +4,7 @@
 // confirmee dans le CRM (client + seance + paiement, brand "mybabyshoot"),
 // libere le verrou, notifie Matt et envoie l'email de confirmation au client.
 import Stripe from "stripe";
-import { crmStore, loadData, pruneLocks, uid, typeLabelFr, PLACE, BRAND, dimancheDecembre, quiOccupeDimanche, lignesSupplements, nomSupplements, NOM_GAMME, PRECISION_GAMME } from "../mbs-lib.mjs";
+import { crmStore, loadData, pruneLocks, uid, typeLabelFr, typeLabelCliente, PLACE, BRAND, dimancheDecembre, quiOccupeDimanche, lignesSupplements, nomSupplements, NOM_GAMME, PRECISION_GAMME } from "../mbs-lib.mjs";
 import { confirmerReservationBon } from "../mbs-resa-bon.mjs";
 import { marqueDe } from "../marques.mjs";
 import { FORMATION, codePourVente, enregistrerVente, afficherCode } from "../mlp-formation.mjs";
@@ -71,7 +71,7 @@ async function sendClientEmail(m){
     "<p>Bonjour " + (m.prenom || "") + " !</p>" +
     "<p>La réservation est bien confirmée. Merci pour votre confiance ! Et à très bientôt.</p>" +
     "<ul>" +
-    "<li><b>Séance :</b> " + typeLabelFr(m.type) + "</li>" +
+    "<li><b>Séance :</b> " + typeLabelCliente(m.type) + "</li>" +
     "<li><b>Date :</b> " + frDate(m.date) + " à " + m.time + "</li>" +
     "<li><b>Lieu :</b> " + (m.lieu ? m.lieu + " (séance en extérieur)" : PLACE) + "</li>" +
     /* les supplements (dimanche, jumeaux) sont deja dans ces montants : on le dit */
@@ -943,7 +943,7 @@ async function traiterAbandon(session, md) {
     const site = siteClient(md);
     const html =
       "<p>Bonjour " + (prenom || "") + ",</p>" +
-      "<p>Vous avez commencé à réserver une <b>séance " + typeLbl.toLowerCase() + "</b> au studio, et la réservation n'est pas allée au bout. Aucun souci : votre créneau a simplement été libéré.</p>" +
+      "<p>Vous avez commencé à réserver une <b>séance " + typeLabelCliente(md.type || "grossesse").toLowerCase() + "</b> au studio, et la réservation n'est pas allée au bout. Aucun souci : votre créneau a simplement été libéré.</p>" +
       "<p>Si vous souhaitez toujours venir, tout est encore possible :</p>" +
       "<p><a href=\"" + (lienSurMesure || site + "/#tarifs") + "\" style=\"background:#5E4430;color:#FAF4EA;padding:12px 22px;border-radius:999px;text-decoration:none;display:inline-block\">Choisir une nouvelle date</a></p>" +
       "<p>Et si vous avez la moindre question (déroulement, tenues, meilleur moment pour la séance), répondez simplement à cet email ou appelez-moi au <b>06 47 76 54 17</b>. Je réponds toujours avec plaisir.</p>" +

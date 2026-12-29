@@ -207,7 +207,7 @@ export default async (request) => {
   const tropDe = TAILLES.filter(t => (parTaille[t.cle] || 0) > TIRAGES_MAX);
   if (tropDe.length) {
     return json({ ok: false, erreur: "trop_de_tirages", messages: tropDe.map(t =>
-      "Au plus " + TIRAGES_MAX + " tirages en " + t.nom + " par commande. Pour davantage, " + (marqueDe(g.marque).tel ? "appelez Matteo au 06 47 76 54 17" : marqueDe(g.marque).contact) + ".") }, 400);
+      "Au plus " + TIRAGES_MAX + " tirages en " + t.nom + " par commande. Pour davantage, " + (marqueDe(g.marque).tel ? "appelez-moi au 06 47 76 54 17" : marqueDe(g.marque).contact) + ".") }, 400);
   }
   /* LE COFFRET EN BOIS ET L'ALBUM (18/12/2026). Pris maintenant (achat), ou
      deja regles a la reservation (g.produitsInclus) : elle choisit leurs
@@ -278,7 +278,7 @@ export default async (request) => {
   const panier = { ...panierSien, adresse: adresseSienne || panierSien.adresse, lignes: [...panierSien.lignes, ...lignesAutres],
                    total: Math.round((panierSien.total + lignesAutres.reduce((s, l) => s + l.montant, 0)) * 100) / 100 };
   if (panier.total > LIEN_MAX)
-    return json({ ok: false, erreur: "trop_haut", messages: ["Ce total dépasse ce qui peut être réglé en ligne. " + (marqueDe(g.marque).tel ? "Appelez Matteo au 06 47 76 54 17." : "Écrivez-moi à mattlaphototiktok@gmail.com.")] }, 400);
+    return json({ ok: false, erreur: "trop_haut", messages: ["Ce total dépasse ce qui peut être réglé en ligne. " + (marqueDe(g.marque).tel ? "Appelez-moi au 06 47 76 54 17." : "Écrivez-moi à mattlaphototiktok@gmail.com.")] }, 400);
 
   const now = Date.now();
   const tiragesTexte = texteTirages(numeros);

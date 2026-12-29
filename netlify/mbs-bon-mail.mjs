@@ -13,7 +13,7 @@ import { prettyGift, frDateShort } from "./mbs-coupons.mjs";
 
 export const SEANCE_TXT = {
   grossesse: "Séance grossesse",
-  naissance: "Séance naissance",
+  naissance: "Séance naissance / bébé",
   bebe:      "Séance bébé",
   famille:   "Séance famille",
   duo:       "Grossesse et naissance"

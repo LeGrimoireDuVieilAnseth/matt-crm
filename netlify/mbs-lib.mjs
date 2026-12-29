@@ -411,6 +411,10 @@ export function typeLabelFr(type){
   return "Grossesse";
 }
 
+/* Le nom que la CLIENTE lit (paiement, mails), le meme que sur le site : naissance et bebe ne font plus qu'une seance
+   (Matt, 29/12/2026). typeLabelFr, lui, ne change pas : c'est la valeur rangee sur les fiches du CRM. */
+export function typeLabelCliente(type){ return type === "naissance" ? "Naissance / bébé" : typeLabelFr(type); }
+
 // --- Dates (robustes au fuseau : le serveur Netlify tourne en UTC) ---
 
 // Date du jour a Paris, au format "AAAA-MM-JJ".

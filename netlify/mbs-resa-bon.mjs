@@ -6,7 +6,7 @@
 //     (choix de Matt), et la reservation s'enregistre une fois ce paiement confirme (`supplement`).
 // La fonction vivait dans mbs-checkout.js (confirmerSansPaiement) : elle est ici pour que les deux chemins
 // enregistrent exactement la meme chose.
-import { loadData, pruneLocks, typeLabelFr, tachePhotosNoel, lignesSupplements, nomSupplements, uid, BRAND, PLACE } from "./mbs-lib.mjs";
+import { loadData, pruneLocks, typeLabelFr, typeLabelCliente, tachePhotosNoel, lignesSupplements, nomSupplements, uid, BRAND, PLACE } from "./mbs-lib.mjs";
 import { couponStore, consumeCoupon, prettyGift } from "./mbs-coupons.mjs";
 import { notifyAll } from "./push-lib.mjs";
 import { sendMail } from "./mbs-mail.mjs";
@@ -168,7 +168,7 @@ export async function confirmerReservationBon({ store, lockId, now, md, suppleme
         : "<p>Tout d'abord, j'espère que ce cadeau vous fait plaisir !</p>") +
       "<p>Votre réservation est bien confirmée.</p>" +
       "<ul>" +
-      "<li><b>Séance :</b> " + typeLbl + "</li>" +
+      "<li><b>Séance :</b> " + typeLabelCliente(md.type) + "</li>" +
       "<li><b>Date :</b> " + frDate(md.date) + " à " + md.time + "</li>" +
       "<li><b>Lieu :</b> " + PLACE + "</li>" +
       // Reglee par un bon cadeau : on ne parle ni de reglement ni de solde,

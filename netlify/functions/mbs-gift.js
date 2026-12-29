@@ -7,7 +7,7 @@ import { typeConnu, REMISE_NOEL, remiseNoelActive, prixBon, grilleDuJour, todayI
 
 const SEANCE_LABEL = {
   grossesse: "Séance photo grossesse",
-  naissance: "Séance photo naissance",
+  naissance: "Séance photo naissance / bébé",
   bebe:      "Séance photo bébé",
   famille:   "Séance photo famille",
   duo:       "Séances photo grossesse et naissance"

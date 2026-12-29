@@ -6679,7 +6679,7 @@ async function creerBonManuel(){
      grossesse, y compris pour une seance bebe. */
   let seance="grossesse";
   if(!offre.duo){
-    const types=[["grossesse","Grossesse"],["naissance","Naissance"],["bebe","Bébé"]];
+    const types=[["grossesse","Grossesse"],["naissance","Naissance / bébé"]];
     const rt=prompt("Pour quelle séance ?\n\n"+types.map((t,i)=>(i+1)+". "+t[1]).join("\n")+"\n\nTape le numéro :","1");
     if(rt===null) return;
     const choisi=types[parseInt(rt,10)-1];
@@ -9213,8 +9213,8 @@ function openLienResa(){
       Tu choisis la séance et la formule ; elle n'a plus qu'à choisir sa date et à régler l'acompte sur le site.</div>
     <div class="field"><label>Séance</label>
       <select id="lrSeance" onchange="majLienResa()">
-        <option value="grossesse">Grossesse</option><option value="naissance">Naissance</option>
-        <option value="bebe">Bébé</option><option value="duo">Pack grossesse + naissance</option></select></div>
+        <option value="grossesse">Grossesse</option><option value="naissance">Naissance / bébé</option>
+        <option value="duo">Pack grossesse + naissance</option></select></div>
     <div class="field" id="lrSimple"><label>Formule</label><select id="lrFormule" onchange="majLienResa()">${opt("lrFormule","confort")}</select></div>
     <div id="lrDuo" style="display:none">
       <div class="field"><label>Formule de la séance grossesse</label><select id="lrDuoG" onchange="majLienResa()">${opt("lrDuoG","confort")}</select></div>
@@ -9396,7 +9396,7 @@ function majLienResa(premier){
     const f=document.getElementById("lrFormule").value;
     lien=SITE_MBS+"/?seance="+seance+"&formule="+f;
     prix=prixFormule(formuleParCle(f),seance);
-    const mot={grossesse:"grossesse",naissance:"naissance",bebe:"bébé"}[seance];
+    const mot={grossesse:"grossesse",naissance:"naissance / bébé",bebe:"bébé"}[seance];
     quoi="votre séance "+mot+" (formule "+formuleParCle(f).nom+")";
     titre="Séance "+mot+", formule "+formuleParCle(f).nom;
   }
@@ -9450,7 +9450,7 @@ function majLienResa(premier){
      ou la formule apres, il n'y a pas de lien a envoyer. */
   let msgPaye="";
   if(paye){
-    const mot={grossesse:"grossesse",naissance:"naissance",bebe:"bébé"}[seance]||"naissance";
+    const mot={grossesse:"grossesse",naissance:"naissance / bébé",bebe:"bébé"}[seance]||"naissance";
     const f=document.getElementById("lrPayeFormule").value;
     pret=!!(lrPayeLien && lrPayeLien.sig===signaturePayeResa());
     lien=pret?lrPayeLien.lien:"[le lien apparaît dès que tu as créé le lien sans paiement]";

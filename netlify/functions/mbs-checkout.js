@@ -6,7 +6,7 @@
 import Stripe from "stripe";
 import {
   crmStore, loadData, pruneLocks, isFree, isValidSlot, creneauMiniValide, miniLibre,
-  acompteFor, grilleDuJour, todayISOParis, typeLabelFr, typeConnu, prixSeance, GAMMES_DUO, LOCK_TTL_MS, COUPON_TTL_MS,
+  acompteFor, grilleDuJour, todayISOParis, typeLabelCliente, typeConnu, prixSeance, GAMMES_DUO, LOCK_TTL_MS, COUPON_TTL_MS,
   OFFRE_MINI, REMISE_NOEL, remiseNoelActive, supplementDimanche, supplementJumeaux, nomSupplements, JUMEAUX, uid
 } from "../mbs-lib.mjs";
 import { confirmerReservationBon } from "../mbs-resa-bon.mjs";
@@ -349,8 +349,8 @@ export default async (request) => {
   // 2) Session Stripe Checkout pour l'acompte.
   try {
     const stripe = new Stripe(secret);
-    const label = supplementSeul ? nomSupplements(mdSupplements) + ", séance " + typeLabelFr(type).toLowerCase()
-      : (integral ? "Séance " : "Acompte réservation ") + typeLabelFr(type);
+    const label = supplementSeul ? nomSupplements(mdSupplements) + ", séance " + typeLabelCliente(type).toLowerCase()
+      : (integral ? "Séance " : "Acompte réservation ") + typeLabelCliente(type);
 
     /* Les tirages papier commandes des la reservation, sous une forme
        courte : "20x30:2,40x60:1". Les metadonnees Stripe plafonnent a 500
