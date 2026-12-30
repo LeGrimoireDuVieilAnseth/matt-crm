@@ -281,6 +281,42 @@
   .badge.matt{background:var(--matt-soft);color:#b85208;}
   .dotm{width:7px;height:7px;border-radius:50%;background:currentColor;}
 
+  /* ---------- l'offre choisie (30/12/2026) ----------
+     Un petit rectangle, pour ne pas le confondre avec les statuts, ronds. Du plus
+     leger (Mini-shoot) au plus plein (Prestige) : ca se lit sans legende. */
+  .offre{display:inline-flex;align-items:center;gap:4px;max-width:100%;font-size:11.5px;font-weight:700;line-height:1.35;padding:1px 7px;border-radius:6px;white-space:nowrap;
+    border:1.5px solid var(--ink-4);color:var(--ink);background:transparent;margin-right:6px;vertical-align:middle;}
+  .offre svg{width:11px;height:11px;stroke:currentColor;stroke-width:2.4;fill:none;stroke-linecap:round;stroke-linejoin:round;flex:none;}
+  .offre .ct{display:none;}
+  .offre.n0{border-style:dashed;border-color:var(--warn);color:var(--warn);}
+  .offre.n2{border-color:var(--baby);background:color-mix(in srgb,var(--baby) 26%,transparent);}
+  [data-b="matt-la-photo"] .offre.n2{border-color:var(--matt);background:color-mix(in srgb,var(--matt) 24%,transparent);}
+  .offre.n3{border-color:var(--ink);background:var(--ink);color:var(--bg);}
+  /* Theme Galpi : le fond est au choix de Matt, on ne peut pas s'y fier pour ecrire dessus. */
+  html[data-theme="galpi"] .offre.n3{color:#0B1322;}
+  html[data-theme="galpi"][data-ui="jour"] .offre.n3{color:#fff;}
+  /* sur telephone, l'etiquette ne doit pas manger la suite (la date, la seance) : la ligne se replie */
+  .row-main .s:has(.offre),.acc-l .n .s:has(.offre){white-space:normal;line-height:1.55;}
+  .offre-bloc{position:relative;overflow:hidden;border:1px solid var(--line);border-radius:14px;background:var(--surface);padding:13px 15px 13px 19px;margin:12px 0;}
+  .offre-bloc::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--ink-4);}
+  .offre-bloc[onclick]{cursor:pointer;}
+  .offre-bloc.n0::before{background:var(--warn);}
+  .offre-bloc.n2::before{background:var(--baby);}
+  .offre-bloc.n3::before{background:var(--ink);}
+  .offre-bloc .lab{font-size:12px;font-weight:600;color:var(--ink-3);}
+  .offre-bloc .l{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:2px;}
+  .offre-bloc .nom{font-size:21px;font-weight:700;line-height:1.2;}
+  .offre-bloc.n0 .nom{color:var(--warn);font-size:18px;}
+  .offre-bloc .l .btn{flex:none;padding:6px 12px;}
+  .offre-bloc .det{font-size:13.5px;line-height:1.5;color:var(--ink-2);margin-top:4px;}
+  .offre-bloc .ori{font-size:13px;line-height:1.5;color:var(--ink-2);margin-top:8px;padding-top:8px;border-top:1px solid var(--line);}
+  .offre-bloc .ori b{color:var(--ink);letter-spacing:.03em;}
+  .offre-bloc .ori a{cursor:pointer;text-decoration:underline;}
+  .offre-choix{display:block;width:100%;text-align:left;font:inherit;color:var(--ink);background:var(--surface);border:1.5px solid var(--line-2);border-radius:14px;padding:12px 14px;margin-bottom:9px;cursor:pointer;}
+  .offre-choix:hover,.offre-choix.on{border-color:var(--accent);}
+  .offre-choix b{display:block;font-size:16px;}
+  .offre-choix span{font-size:13px;color:var(--ink-2);line-height:1.45;}
+
   /* ---------- buttons ---------- */
   .btn{
     display:inline-flex;align-items:center;justify-content:center;gap:8px;
@@ -447,7 +483,7 @@
   .doss-h{display:flex;align-items:center;gap:11px;margin-bottom:10px;cursor:pointer}
   .doss-h .tx{flex:1;min-width:0}
   .doss-h .tx b{display:block;font-size:15px;font-weight:600;line-height:1.25}
-  .doss-h .tx span{display:block;font-size:12.5px;color:var(--ink-2);margin-top:1px}
+  .doss-h .tx>span{display:block;font-size:12.5px;color:var(--ink-2);margin-top:1px}
   .doss-jauge{height:7px;border-radius:99px;background:var(--surface-3);overflow:hidden;margin-bottom:9px}
   .doss-jauge i{display:block;height:100%;background:var(--ok);border-radius:99px}
   .doss-chiffres{display:flex;justify-content:space-between;gap:8px;font-size:13px;flex-wrap:wrap}
@@ -684,10 +720,12 @@
   .ag.jour .ag-b .nm{font-size:15px;white-space:normal;}
   .ag.jour .ag-b .ty{font-size:13px;white-space:normal;}
   .ag-b .st{align-self:flex-start;margin-top:3px;}
+  .ag-b .offre{align-self:flex-start;margin:1px 0;font-size:10.5px;padding:0 5px;}
+  .ag.jour .ag-b .offre{font-size:12.5px;padding:1px 8px;margin:2px 0;}
   .ag:not(.jour) .ag-col .ag-b{min-height:40px;}   /* un rendez-vous court reste lisible et facile a toucher */
   .ag-now{position:absolute;left:0;right:0;height:2px;background:var(--danger);z-index:3;pointer-events:none;}
   .ag-now::before{content:"";position:absolute;left:-4px;top:-4px;width:10px;height:10px;border-radius:50%;background:var(--danger);}
-  @media(max-width:560px){ .ag{--hh:50px;--gut:34px;} .ag.jour{--gut:42px;} .ag-b{padding:3px 2px 2px 4px;} .ag-b .nm{font-size:11px;} .ag:not(.jour) .ag-b .ty{display:none;} }
+  @media(max-width:560px){ .ag{--hh:50px;--gut:34px;} .ag.jour{--gut:42px;} .ag-b{padding:3px 2px 2px 4px;} .ag-b .nm{font-size:11px;} .ag:not(.jour) .ag-b .ty{display:none;} .ag:not(.jour) .ag-b .offre{font-size:9px;padding:0 3px;border-width:1px;border-radius:4px;} .ag:not(.jour) .offre .lg,.ag:not(.jour) .offre svg{display:none;} .ag:not(.jour) .offre .ct{display:inline;} }
   /* glisser d'une semaine (ou d'un mois) a l'autre (22/12/2026) : la grille
      vit dans un cadre qui coupe ce qui depasse sur les cotes ; le rembourrage
      laisse la place a l'ombre, les marges negatives gardent la mise en page */
@@ -3301,11 +3339,12 @@ function resasDuMois(){
 function resaRow(e,enModale){
   const c=e.clientId?clientById(e.clientId):null;
   const ferme=enModale?"closeModal();":"";
-  let nom,detail,montant="",clic;
+  let nom,detail,montant="",clic,offre="";
   if(e.nature==="bon"){
     const p=e.paiement;
     nom=c?c.name:"Bon cadeau";
     detail="Bon cadeau"+(p.label?" "+p.label.replace(/^bon cadeau\s*/i,""):"");
+    offre=offreTagBon(p);
     montant=euros(num(p.total));
     clic=c?`openFiche('${c.id}')`:`openPayEdit('${p.id}')`;
   }else{
@@ -3314,6 +3353,7 @@ function resaRow(e,enModale){
     nom=c?c.name:"Sans client";
     detail=ss.map(x=>acc(x.type)||"Séance").join(" + ")+(d0?" · le "+d0.getDate()+" "+MOIS[d0.getMonth()]:"");
     const p=ss[0].stripeSession?(DB.paiements||[]).find(x=>x&&x.stripeSession===ss[0].stripeSession):null;
+    offre=offreTag(ss[0]);
     if(p) montant=euros(num(p.total));
     clic=c?`openFiche('${c.id}')`:`openSeance('${ss[0].id}')`;
   }
@@ -3322,7 +3362,7 @@ function resaRow(e,enModale){
     :esc(initials(nom));
   return `<div class="row" data-b="${e.brand}" onclick="${ferme}${clic}">
     <div class="avatar" data-b="${e.brand}">${avatar}</div>
-    <div class="row-main"><div class="t">${esc(nom)}</div><div class="s">${esc(detail)}</div></div>
+    <div class="row-main"><div class="t">${esc(nom)}</div><div class="s">${offre}${esc(detail)}</div></div>
     <div class="row-end">${montant?`<span style="font-weight:700;font-size:14px">${montant}</span>`:""}<span style="font-size:12px;color:var(--ink-3);font-weight:600">${esc(relDay(e.jour))}</span></div>
   </div>`;
 }
@@ -3382,7 +3422,7 @@ const rdvAVenir=()=>DB.seances
 function ligneAccueil(o){
   return `<div class="acc-l" data-b="${o.brand||""}" onclick="${o.clic}">
     <div class="q">${esc(o.quand)}${o.quand2?`<span>${esc(o.quand2)}</span>`:""}</div>
-    <div class="n"><div class="t">${esc(o.nom)}</div>${o.quoi?`<div class="s">${esc(o.quoi)}</div>`:""}</div>
+    <div class="n"><div class="t">${esc(o.nom)}</div>${o.quoi?`<div class="s">${o.offre||""}${esc(o.quoi)}</div>`:""}</div>
     ${o.fin||""}${o.fiche?`<button class="btn sm ghost" onclick="event.stopPropagation();openFiche('${o.fiche}')">Fiche</button>`:""}
   </div>`;
 }
@@ -3396,7 +3436,7 @@ function ligneSeanceAccueil(s,jour){
   const c=s.clientId?clientById(s.clientId):null;
   return ligneAccueil({brand:s.brand,...(jour?{quand:s.time?s.time.replace(":","h"):"Journée"}:quandAccueil(s.date,s.time)),
     nom:c?c.name:"Sans client",quoi:(acc(s.type)||(BRANDS[s.brand]||{}).tag||"Séance")+(s.place?" · "+s.place:""),
-    clic:`openSeance('${s.id}')`,fiche:c?c.id:""});
+    offre:offreTag(s),clic:`openSeance('${s.id}')`,fiche:c?c.id:""});
 }
 function ligneRdvAccueil(s,jour){
   const c=s.clientId?clientById(s.clientId):null;
@@ -3529,7 +3569,7 @@ function buildFil(){
       evs.push({ date:s.date, heure:heure, rang:2,
         html:filEvenement({ nature:"seance", libelle:"Séance", brand:s.brand, heure:heure,
           nom:c?c.name:"Sans client",
-          detail:esc(acc(s.type)||"")+(s.place?" · "+esc(s.place):"")+argent,
+          detail:offreTag(s)+esc(acc(s.type)||"")+(s.place?" · "+esc(s.place):"")+argent,
           droite:c?'<button class="btn sm ghost" style="padding:6px 11px" onclick="event.stopPropagation();openFiche(\''+c.id+'\')">Fiche</button>':"",
           ouvrir:"openSeance('"+s.id+"')" }) });
     });
@@ -3597,6 +3637,238 @@ function buildFil(){
   body.innerHTML=out;
 }
 
+/* ============================================================
+   L'OFFRE CHOISIE, EN CLAIR PARTOUT (30/12/2026, demande de Matt)
+
+   « c'est un peu galère de voir l'offre qu'ils ont choisie ». La formule
+   n'etait ecrite qu'au milieu des notes de la seance. Elle se lit ici, une
+   seule fois, et s'affiche en etiquette partout : accueil, agenda, listes,
+   fiche, seance, paiements, galeries, bons cadeaux.
+
+   D'ou elle vient, dans l'ordre :
+     1. s.formule (ou s.formules pour un pack) : ecrit par le site a la
+        reservation, ou choisi par Matt (« Changer la formule ») ;
+     2. les notes de la reservation (« Formule Confort. », « Grossesse en
+        Confort, naissance en Prestige. ») ;
+     3. le bon cadeau avec lequel la seance a ete reservee ;
+     4. le pack de la cliente, pour sa seance naissance.
+   Un passage a la formule superieure, paye ensuite, compte aussi.
+
+   JAMAIS deduite d'un montant : 390 € peut etre une Confort, ou une autre
+   formule avec des options. Sans certitude, on affiche « Formule à préciser ».
+   ============================================================ */
+const OFFRES={
+  mini:{nom:"Mini-shoot",court:"Mini",n:1,detail:"5 photos retouchées, sans les photos brutes"},
+  confort:{nom:"Confort",court:"Conf.",n:2,detail:"15 photos retouchées + les photos brutes"},
+  prestige:{nom:"Prestige",court:"Prest.",n:3,detail:"Toutes les plus belles photos retouchées + les photos brutes"},
+  essentielle:{nom:"Essentielle",court:"Ess.",n:1,detail:"Ancienne formule : 5 photos retouchées + les photos brutes"},
+  noel:{nom:"Mini-shoot de Noël",court:"Mini",n:1,detail:"45 minutes, 5 photos retouchées, sans les photos brutes"},
+};
+const OFFRES_AU_CHOIX=["mini","confort","prestige","essentielle"];
+const OFFRE_MOTS="Mini-shoot sp[ée]cial No[ëe]l|Mini-shoot|Essentielle|Essentiel|Confort|Prestige";
+function cleOffre(mot){
+  const m=String(mot||"").toLowerCase();
+  if(/^mini/.test(m)) return /no[ëe]l/.test(m)?"noel":"mini";
+  if(/^essentiel/.test(m)) return "essentielle";
+  return OFFRES[m]?m:"";
+}
+function motOffre(texte,avant){
+  const m=String(texte||"").match(new RegExp(avant+"("+OFFRE_MOTS+")","i"));
+  return m?cleOffre(m[1]):"";
+}
+/* « Pack 2 séances . Confort puis Prestige », « Pack 2 séances . Confort »,
+   ou un ancien « Duo Confort » : le nom d'un bon cadeau pour deux seances. */
+function paireOffre(texte){
+  const m=String(texte||"").match(new RegExp("(?:Pack 2 séances \\. |Duo )("+OFFRE_MOTS+")(?: puis ("+OFFRE_MOTS+"))?","i"));
+  return m?{grossesse:cleOffre(m[1]),naissance:cleOffre(m[2]||m[1])}:null;
+}
+const estPackOffre=s=>/grossesse\s*\+\s*naissance|duo/i.test(String((s&&s.type)||""));
+/* Une cle ("confort"), ou une paire { grossesse, naissance } : ce qu'il faut afficher. */
+function texteOffre(f){
+  const inconnue={inconnue:true,cle:"",nom:"Formule à préciser",tag:"Formule ?",court:"?",n:0,detail:""};
+  if(!f||typeof f==="string") return OFFRES[f]?{cle:f,...OFFRES[f]}:inconnue;
+  const a=OFFRES[f.grossesse], b=OFFRES[f.naissance];
+  if(!a||!b) return {...inconnue,formules:f};
+  return {cle:"duo",formules:f,nom:"Pack "+(a===b?a.nom:a.nom+" + "+b.nom),court:"Pack",n:Math.max(a.n,b.n),
+    detail:a===b?"Pour chaque séance : "+a.detail.charAt(0).toLowerCase()+a.detail.slice(1)
+      :"Grossesse en "+a.nom+" : "+a.detail.charAt(0).toLowerCase()+a.detail.slice(1)+"\nNaissance en "+b.nom+" : "+b.detail.charAt(0).toLowerCase()+b.detail.slice(1)};
+}
+/* La seance que ce paiement a fait monter de formule : celle qui venait
+   d'avoir lieu ce jour-la, sinon la premiere. */
+function seanceDeMontee(p){
+  const l=(DB.seances||[]).filter(x=>x.clientId===p.clientId&&x.brand===p.brand&&x.type!=="Indispo"&&x.status!=="Annulee")
+    .sort((a,b)=>String(a.date||"").localeCompare(String(b.date||"")));
+  return l.filter(x=>String(x.date||"")<=String(p.date||"")).pop()||l[0]||null;
+}
+const estMontee=p=>p&&p.statut==="Solde"&&/Passage (?:à la|en) formule|Votre séance (?:grossesse|naissance) en /i.test(p.label||"");
+/* null : pas de formule a montrer (mariage, appel, creneau bloque, shooting pose a la main). */
+function offreDe(s){
+  if(!s||s.brand==="maison-lumiere"||s.type==="Indispo"||s.type==="RDV telephonique") return null;
+  const notes=String(s.notes||"");
+  if(s.brand==="matt-la-photo"){
+    const m=notes.match(/(?:Formule (Mini shoot|Prestige)|(L'offre Matt la Photo)) \(([^)]*)\)/);
+    if(!m) return null;
+    const d=m[3].charAt(0).toUpperCase()+m[3].slice(1);
+    return m[2]?{cle:"video",nom:"Offre vidéo",court:"Vidéo",n:2,detail:d}
+      :m[1]==="Prestige"?{cle:"prestige",nom:"Prestige",court:"Prestige",n:3,detail:d}:{cle:"mini",nom:"Mini shoot",court:"Mini",n:1,detail:d};
+  }
+  const bon=s.giftCode?offreBon(paiementDuBon(s.giftCode)):null;
+  const montees=(DB.paiements||[]).filter(p=>p.clientId===s.clientId&&estMontee(p)&&seanceDeMontee(p)===s
+      &&!(s.formuleLe&&String(p.date||"")<isoLocal(new Date(s.formuleLe))))
+    .sort((a,b)=>String(a.date||"").localeCompare(String(b.date||"")));
+  const plusHaut=(avant,apres)=>OFFRES[apres]&&(!OFFRES[avant]||OFFRES[apres].n>OFFRES[avant].n)?apres:avant;
+  const cible=p=>motOffre(p.label,"formule ")||motOffre(p.label,"Votre séance (?:grossesse|naissance) en ");
+  if(estPackOffre(s)){
+    const p=paireOffre(notes)||(bon&&bon.formules)||{}, f=s.formules||{};
+    const r={grossesse:f.grossesse||motOffre(notes,"Grossesse en ")||p.grossesse||"",
+             naissance:f.naissance||motOffre(notes,"naissance en ")||p.naissance||""};
+    montees.forEach(m=>{ const c=(/séance (grossesse|naissance)/i.exec(m.label)||[])[1]; if(c) r[c.toLowerCase()]=plusHaut(r[c.toLowerCase()],cible(m)); });
+    return texteOffre(r);
+  }
+  let k=s.formule||motOffre(notes,"Formule ")||(bon&&!bon.formules&&bon.cle)||"";
+  /* La seconde seance d'un pack, calee avec un code : la formule est celle du pack. */
+  if(!k&&/naiss|b[ée]b/i.test(s.type||"")&&!s.stripeSession){
+    const pk=(DB.seances||[]).find(x=>x.clientId===s.clientId&&x!==s&&x.brand===s.brand&&x.status!=="Annulee"&&estPackOffre(x)&&String(x.date||"")<=String(s.date||""));
+    const o=pk?offreDe(pk):null;
+    if(o&&o.formules) k=o.formules.naissance||"";
+  }
+  montees.forEach(m=>{ k=plusHaut(k,cible(m)); });
+  return texteOffre(k);
+}
+/* ---------- les bons cadeaux ---------- */
+const codeDuBon=p=>/^bon cadeau\s+\S/i.test((p&&p.label)||"")?p.label.replace(/^bon cadeau\s+/i,"").trim():"";
+function paiementDuBon(code){ return (DB.paiements||[]).find(p=>codeDuBon(p)===code)||null; }
+/* Ce qu'un bon achete offre : { nom, detail, code, quoi, pour, seance (celle ou il a servi) }. */
+function offreBon(p){
+  const code=codeDuBon(p); if(!code) return null;
+  const n=String(p.notes||""), m=n.match(/Bon cadeau \S+ · (.+?) (Séance [^·]+?|Grossesse et naissance) · /);
+  const nom=m?m[1]:"", o=texteOffre(paireOffre(nom)||cleOffre(nom));
+  /* Un bon corrige depuis (seance, beneficiaire) : la liste des bons, si elle est chargee, fait foi. */
+  const live=(cadeauxCache||[]).find(b=>(b.brut||b.code)===code)||{};
+  return {...o,code,quoi:live.seance?SEANCE_CADEAU[live.seance]||"":(m?m[2]:""),
+    pour:live.beneficiaire||((n.match(/acheté le [\d/]+ pour (.+?)\. Valable/)||[])[1]||""),
+    seance:(DB.seances||[]).find(s=>s.giftCode===code&&s.status!=="Annulee")||null,paiement:p};
+}
+const bonsDuClient=id=>(DB.paiements||[]).filter(p=>p.clientId===id&&codeDuBon(p)).sort((a,b)=>String(b.date||"").localeCompare(String(a.date||"")));
+const estCodeResa=s=>!!(s&&s.giftCode)&&/Code de réservation/i.test(s.notes||"");
+/* ---------- l'etiquette ---------- */
+const CADEAU_SVG='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12v8h16v-8M2 7h20v5H2zM12 21V7M12 7H8a2.5 2.5 0 1 1 2.5-3.5L12 7zM12 7h4a2.5 2.5 0 1 0-2.5-3.5L12 7z"/></svg>';
+function etiquetteOffre(o,cadeau,titre){
+  return `<span class="offre n${o.n}"${titre?` title="${esc(titre)}"`:""}>${cadeau?CADEAU_SVG:""}<span class="lg">${esc(o.tag||o.nom)}</span><span class="ct">${esc(o.court)}</span></span>`;
+}
+/* Une seance : sa formule. « À préciser » seulement tant que la seance est
+   a venir : sur les anciennes, ce serait du bruit partout. */
+function offreTag(s){
+  const o=offreDe(s); if(!o) return "";
+  if(o.inconnue&&((s.date||"")<todayStr()||s.status==="Annulee")) return "";
+  const bon=!!s.giftCode&&!estCodeResa(s);
+  return etiquetteOffre(o,bon,bon?"Bon cadeau "+s.giftCode:"");
+}
+function offreTagBon(p){ const o=offreBon(p); return o?(o.inconnue?etiquetteOffre({n:1,nom:"Bon cadeau",court:"Bon"},true):etiquetteOffre(o,true,"Bon cadeau "+o.code)):""; }
+/* Une cliente : sa prochaine seance, sinon la derniere, sinon le bon qu'elle a offert. */
+function seanceEnVue(id){
+  const ss=seancesOfClient(id).filter(s=>s.type!=="RDV telephonique"&&s.status!=="Annulee"), auj=todayStr();
+  return ss.filter(s=>s.date>=auj).sort((a,b)=>a.date.localeCompare(b.date))[0]
+      || ss.sort((a,b)=>b.date.localeCompare(a.date))[0] || null;
+}
+function offreTagClient(c){
+  if(c.brand==="maison-lumiere") return "";
+  const s=seanceEnVue(c.id); if(s) return offreTag(s);
+  const b=bonsDuClient(c.id)[0]; return b?offreTagBon(b):"";
+}
+/* Un paiement : le bon vendu, ou la seance qu'il regle (jamais au hasard :
+   la meme reservation, ou la meme date). */
+function offreTagPaiement(p){
+  if(codeDuBon(p)) return offreTagBon(p);
+  const s=seancesOfClient(p.clientId||"-").find(x=>(p.stripeSession&&x.stripeSession===p.stripeSession)||(p.dueDate&&x.date===p.dueDate&&x.brand===p.brand));
+  return s?offreTag(s):"";
+}
+function offreTagGal(g){
+  if(!g||(g.marque&&g.marque!=="mybabyshoot")) return "";
+  const o=texteOffre(g.formule==="duo"?g.formules||{}:g.formule);
+  return o.inconnue?"":etiquetteOffre(o);
+}
+/* ---------- le bloc complet : fiche et seance ---------- */
+/* Ce qu'elle a pris en plus de sa formule. */
+function plusOffre(s){
+  const out=[], n=String(s.notes||""), p=s.stripeSession?(DB.paiements||[]).find(x=>x.stripeSession===s.stripeSession):null, pn=String((p&&p.notes)||"");
+  if(num(s.photosPlus)>0) out.push(s.photosPlus+" photo"+(s.photosPlus>1?"s":"")+" retouchée"+(s.photosPlus>1?"s":"")+" en plus");
+  else{ const m=n.match(/, (\d+) photos? retouchées? en plus/); if(m) out.push(m[1]+" photo"+(m[1]>1?"s":"")+" retouchée"+(m[1]>1?"s":"")+" en plus"); }
+  if(/JUMEAUX/.test(n)) out.push("jumeaux");
+  const i=pn.indexOf("Tirages commandés et réglés d'avance");
+  if(i>=0) pn.slice(i).split("\n").slice(1).forEach(l=>{ if(/^·/.test(l)) out.push(l.replace(/^·\s*/,"")); });
+  if((p&&p.produitsPayes&&p.produitsPayes.album)||/Album photo imprimé commandé/.test(pn)) out.push("album photo");
+  if((p&&p.produitsPayes&&p.produitsPayes.coffret)||/Coffret en bois commandé/.test(pn)) out.push("coffret en bois");
+  return out;
+}
+/* Comment elle a reserve : son bon, son code, ou en ligne. */
+function origineOffre(s){
+  if(estCodeResa(s)) return "Code de réservation <b>"+esc(s.giftCode)+"</b>, séance déjà réglée";
+  if(s.giftCode){
+    const p=paiementDuBon(s.giftCode), a=p&&clientById(p.clientId);
+    return "Bon cadeau <b>"+esc(s.giftCode)+"</b>"+(a&&a.id!==s.clientId?`, offert par <a onclick="closeModal();openFiche('${a.id}')">${esc(a.name)}</a>`:"");
+  }
+  return s.stripeSession?"Réservé en ligne":"";
+}
+function blocOffre(s,surFiche){
+  const o=offreDe(s); if(!o) return "";
+  const plus=plusOffre(s), ori=origineOffre(s);
+  const quand=surFiche?(acc(s.type)||"Séance")+" · "+fmtDate(s.date)+(s.time?" à "+s.time.replace(":","h"):""):"";
+  return `<div class="offre-bloc n${o.n}"${surFiche?` onclick="openSeance('${s.id}')"`:""}>
+    <div class="lab">${surFiche?"Offre choisie · "+esc(quand):"Offre choisie"}</div>
+    <div class="l"><b class="nom">${esc(o.nom)}</b>${s.brand==="mybabyshoot"?`<button class="btn sm ghost" onclick="event.stopPropagation();choisirOffre('${s.id}'${surFiche?",1":""})">${o.inconnue?"Choisir":"Changer"}</button>`:""}</div>
+    ${o.inconnue?`<div class="det">Rien n'indique sa formule. Choisis-la, elle s'affichera partout.</div>`:o.detail?`<div class="det">${esc(o.detail).replace(/\n/g,"<br>")}</div>`:""}
+    ${plus.length?`<div class="det"><b>En plus :</b> ${esc(plus.join(", "))}</div>`:""}
+    ${ori?`<div class="ori"${surFiche?` onclick="event.stopPropagation()"`:""}>${ori}</div>`:""}
+  </div>`;
+}
+function blocBonOffert(p){
+  const o=offreBon(p); if(!o) return "";
+  const s=o.seance, c=s&&s.clientId?clientById(s.clientId):null;
+  return `<div class="offre-bloc n${o.inconnue?1:o.n}">
+    <div class="lab">Bon cadeau acheté${o.quoi?" · "+esc(o.quoi):""}</div>
+    <div class="l"><b class="nom">${esc(o.inconnue?"Bon cadeau":o.nom)}</b></div>
+    ${o.detail?`<div class="det">${esc(o.detail).replace(/\n/g,"<br>")}</div>`:""}
+    <div class="ori">Code <b>${esc(o.code)}</b>${o.pour?", pour "+esc(o.pour):""}. ${s?`Utilisé : <a onclick="openSeance('${s.id}')">${c?esc(c.name)+", ":""}${esc(fmtDate(s.date))}</a>`:"Aucune séance réservée avec pour l'instant."}</div>
+  </div>`;
+}
+/* En haut de la fiche : ce qui arrive, sinon la derniere seance, puis les bons achetes. */
+function offresDeLaFiche(c){
+  if(c.brand==="maison-lumiere") return "";
+  const ss=seancesOfClient(c.id).filter(s=>s.status!=="Annulee"&&offreDe(s)), auj=todayStr();
+  const vue=ss.filter(s=>s.date>=auj).sort((a,b)=>a.date.localeCompare(b.date));
+  if(!vue.length){ const d=ss.sort((a,b)=>b.date.localeCompare(a.date))[0]; if(d) vue.push(d); }
+  return vue.map(s=>blocOffre(s,true)).join("")+bonsDuClient(c.id).slice(0,4).map(blocBonOffert).join("");
+}
+/* ---------- choisir ou changer la formule ---------- */
+const optionsOffre=choisi=>`<option value="">À préciser</option>`+OFFRES_AU_CHOIX.concat(choisi==="noel"?["noel"]:[])
+  .map(k=>`<option value="${k}"${k===choisi?" selected":""}>${esc(OFFRES[k].nom)} (${k==="mini"?"sans les brutes":k==="essentielle"?"ancienne, avec les brutes":k==="noel"?"45 min":OFFRES[k].detail.split(" + ")[0].toLowerCase()})</option>`).join("");
+function choisirOffre(id,surFiche){
+  const s=DB.seances.find(x=>x.id===id); if(!s) return;
+  const c=s.clientId?clientById(s.clientId):null, o=offreDe(s)||{}, f=o.formules||{}, sf=surFiche?1:0;
+  let h=`<h2>Quelle formule ?</h2>
+    <p class="hint" style="margin:0 0 14px">${esc(acc(s.type)||"Séance")}${c?" de "+esc(c.name):""}, ${esc(fmtDate(s.date))}. Ça ne change ni le prix, ni les paiements : c'est ce qui s'affiche dans Studio, et ce que propose sa galerie.</p>`;
+  if(estPackOffre(s)) h+=`<div class="field"><label>Séance grossesse</label><select id="ofG">${optionsOffre(f.grossesse)}</select></div>
+    <div class="field"><label>Séance naissance</label><select id="ofN">${optionsOffre(f.naissance)}</select></div>
+    <button class="btn wide" onclick="enregistrerOffre('${id}',${sf})">Enregistrer</button>`;
+  else h+=OFFRES_AU_CHOIX.map(k=>`<button class="offre-choix${o.cle===k?" on":""}" onclick="enregistrerOffre('${id}',${sf},'${k}')"><b>${esc(OFFRES[k].nom)}</b><span>${esc(OFFRES[k].detail)}</span></button>`).join("");
+  if(s.notes) h+=`<div class="grouplab" style="margin-top:16px">Écrit dans la séance</div><div class="card" style="padding:12px 14px;font-size:13px;line-height:1.5;color:var(--ink-2)">${esc(s.notes).replace(/\n/g,"<br>")}</div>`;
+  openModal(h);
+}
+function enregistrerOffre(id,surFiche,cle){
+  const s=DB.seances.find(x=>x.id===id); if(!s) return;
+  if(cle) s.formule=cle;
+  else{
+    const g=document.getElementById("ofG").value, n=document.getElementById("ofN").value;
+    if(!g||!n){ toast("Choisis les deux formules"); return; }
+    s.formules={grossesse:g,naissance:n};
+  }
+  s.formuleLe=Date.now();
+  saveDB(); closeModal();
+  if(surFiche&&s.clientId) openFiche(s.clientId); else { repaintActive(); openSeance(id); }
+  toast("Formule enregistrée");
+}
+
 /* ---------- fabrique de lignes reutilisables ---------- */
 function seanceRow(s,big,clic){
   const c=clientById(s.clientId);
@@ -3607,7 +3879,7 @@ function seanceRow(s,big,clic){
     <div class="avatar" data-b="${s.brand}">${esc(initials(name))}</div>
     <div class="row-main">
       <div class="t">${esc(name)}</div>
-      <div class="s">${esc(acc(s.type)||BRANDS[s.brand]?.tag||"")}${s.place?" \u00b7 "+esc(s.place):""}</div>
+      <div class="s">${offreTag(s)}${esc(acc(s.type)||BRANDS[s.brand]?.tag||"")}${s.place?" \u00b7 "+esc(s.place):""}</div>
     </div>
     <div class="row-end">
       <span class="badge ${SEANCE_STYLE[s.status]||"neutral"}">${esc(acc(s.status))}</span>
@@ -3661,7 +3933,7 @@ const ACCENTS={
   "A venir":"À venir","Confirmee":"Confirmée","Annulee":"Annulée",
   "Acompte recu":"Acompte reçu","Solde":"Soldé",
   "RDV telephonique":"RDV téléphonique",
-  "Seance grossesse":"Séance grossesse","Naissance / nouveau-ne":"Naissance / nouveau-né","Suivi bebe":"Suivi bébé",
+  "Seance grossesse":"Séance grossesse","Naissance / nouveau-ne":"Naissance / nouveau-né","Suivi bebe":"Suivi bébé","Bebe":"Bébé",
   "Ceremonie seule":"Cérémonie seule","Video mariage":"Vidéo mariage","Prestation video":"Prestation vidéo","Contenu reseaux":"Contenu réseaux"
 };
 function acc(v){ return v ? (ACCENTS[v]||v) : v; }
@@ -3891,7 +4163,7 @@ function renderClients(){
       <div class="avatar" data-b="${c.brand}">${esc(initials(c.name))}</div>
       <div class="row-main">
         <div class="t">${esc(c.name)}${pastilleAds(c)}</div>
-        <div class="s">${esc(sub)}</div>
+        <div class="s">${offreTagClient(c)}${esc(sub)}</div>
       </div>
       <div class="row-end">
         <span class="badge ${STATUS_STYLE[c.status]||"neutral"}">${esc(acc(c.status))}</span>
@@ -3919,7 +4191,7 @@ function renderResaList(){
   let list=DB.seances.filter(s=>s.brand==="mybabyshoot"&&s.type!=="Indispo");
   if(q) list=list.filter(s=>{
     const c=clientById(s.clientId)||{};
-    return [c.name,c.tel,c.email,s.type,s.notes,s.date].join(" ").toLowerCase().includes(q);
+    return [c.name,c.tel,c.email,s.type,s.notes,s.date,(offreDe(s)||{}).nom,s.giftCode].join(" ").toLowerCase().includes(q);
   });
   list.sort((a,b)=>(a.date+(a.time||"")).localeCompare(b.date+(b.time||"")));
   const t=todayStr();
@@ -3953,7 +4225,7 @@ function renderResaList(){
       <div class="avatar" data-b="mybabyshoot">${esc(initials(nom))}</div>
       <div class="row-main">
         <div class="t">${esc(nom)}</div>
-        <div class="s">${esc(acc(s.type)||"Séance")} · ${esc(quand)}</div>
+        <div class="s">${offreTag(s)}${esc(acc(s.type)||"Séance")} · ${esc(quand)}</div>
       </div>
       <div class="row-end" style="gap:6px">
         <span class="badge ${SEANCE_STYLE[s.status]||"neutral"}">${esc(acc(s.status))}</span>
@@ -4196,8 +4468,8 @@ function dessinerRetouches(){
     const n=nbARetoucherGal(g);
     const quoi=g.quota
       ? n+" photo"+(n>1?"s":"")+" à retoucher"+(g.enPlus?" (dont "+g.enPlus+" en plus)":"")
-      : "Prestige"+(n?" · "+n+" cœur"+(n>1?"s":""):"")+" · toutes les plus belles";
-    const bouts=[quoi];
+      : (n?n+" cœur"+(n>1?"s":"")+" · ":"")+"toutes les plus belles";
+    const bouts=[quoi], offreG=offreTagGal(g);
     if(g.nbTirages) bouts.push(g.nbTirages+" tirage"+(g.nbTirages>1?"s":"")+" à poster");
     if(g.nbDemandes) bouts.push("✎ "+g.nbDemandes+" demande"+(g.nbDemandes>1?"s":"")+" de retouche");
     bouts.push("reçue le "+new Date(g.choisieAt||g.createdAt).toLocaleDateString("fr-FR",{day:"numeric",month:"short"}));
@@ -4205,7 +4477,7 @@ function dessinerRetouches(){
       ${cadranRetouche(j)}
       <div class="row-main">
         <div class="t">${esc(g.nom||"Cliente")} ${etat}</div>
-        <div class="s" style="white-space:normal">${esc(bouts.join(" · "))}</div>
+        <div class="s" style="white-space:normal">${offreG}${esc(bouts.join(" · "))}</div>
       </div>
     </div>`;
   }).join("");
@@ -4258,7 +4530,8 @@ function dessinerGaleries(list){
   }
   box.innerHTML=aide+l.map(g=>{
     const st=GAL_STATUT[g.statut]||[g.statut,"neutral"];
-    const bouts=[titreGal(g),g.nbPhotos+" photos"];
+    /* La formule en etiquette ; sans formule, la marque (ou rien) comme avant. */
+    const offreG=offreTagGal(g), bouts=[offreG?"":titreGal(g),g.nbPhotos+" photos"].filter(Boolean);
     const manque=seanceManquanteGal(g);
     if(manque) bouts.push(manque+" à venir");
     if(g.nbCoeurs) bouts.push(g.nbCoeurs+" cœur"+(g.nbCoeurs>1?"s":""));
@@ -4271,7 +4544,7 @@ function dessinerGaleries(list){
       <div class="avatar" data-b="${esc(g.marque||"mybabyshoot")}">${esc(initials(g.nom||"?"))}</div>
       <div class="row-main">
         <div class="t">${esc(g.nom||"Cliente")} <span class="badge ${st[1]}">${esc(st[0])}</span></div>
-        <div class="s">${esc(bouts.join(" · "))}</div>
+        <div class="s">${offreG}${esc(bouts.join(" · "))}</div>
       </div>
     </div>`;
   }).join("");
@@ -4504,7 +4777,6 @@ function devinerGalerie(c){
   let seance="", formule="";
   const formules={grossesse:"",naissance:""};
   const t=s?String(s.type||"").toLowerCase():"";
-  const notes=s?String(s.notes||""):"";
   const pack=/grossesse\s*\+\s*naissance|duo/.test(t);
   if(pack){
     /* Un pack : une seule galerie pour les deux seances (23/10/2026). Les
@@ -4512,20 +4784,19 @@ function devinerGalerie(c){
        Confort, naissance en Essentielle.", qui peut etre l'une ou l'autre
        des deux seances du pack. */
     seance="duo"; formule="duo";
-    const toutes=seances.filter(x=>/grossesse\s*\+\s*naissance|duo/.test(String(x.type||"").toLowerCase())).map(x=>String(x.notes||"")).join("\n");
-    const mg=toutes.match(/Grossesse en (Essentielle|Confort|Prestige|Mini-shoot)/i), mn=toutes.match(/naissance en (Essentielle|Confort|Prestige|Mini-shoot)/i);
-    const cleGal=x=>/^mini/i.test(x)?"mini":x.toLowerCase();
-    if(mg) formules.grossesse=cleGal(mg[1]);
-    if(mn) formules.naissance=cleGal(mn[1]);
+    const lues=seances.filter(estPackOffre).map(x=>(offreDe(x)||{}).formules||{});
+    GAL_DUO.forEach(k=>{ const f=lues.find(x=>x[k]); if(f) formules[k]=f[k]==="noel"?"mini":f[k]; });
   } else {
     if(/naissance|nouveau/.test(t)) seance="naissance";
     else if(/b[ée]b[ée]/.test(t)) seance="bebe";
     else if(/famille/.test(t)) seance="famille";
     else if(/grossesse/.test(t)) seance="grossesse";
-    const m=notes.match(/Formule (Essentielle|Confort|Prestige|Mini-shoot)/i);
-    if(m) formule=/^mini/i.test(m[1])?"mini":m[1].toLowerCase();
+    const o=s?offreDe(s):null;
+    if(o&&!o.formules&&!o.inconnue) formule=o.cle==="noel"?"mini":o.cle;
   }
-  return {seance,formule,formules};
+  /* Les photos retouchees en plus, prises en reservant (30/12/2026). */
+  const photosPlus=seances.filter(x=>pack?estPackOffre(x):x===s).reduce((n,x)=>n+num(x.photosPlus),0);
+  return {seance,formule,formules,photosPlus};
 }
 
 /* ---------- preparer une galerie ---------- */
@@ -4750,7 +5021,8 @@ function majQuotaGal(){
   const z=document.getElementById("gpQuota"); if(!z||!galPrep) return;
   const f=formuleChoisieGal();
   /* Sans formule, rien a preremplir : c'est Matt qui donne le nombre. */
-  if(!galPrep.quotaTouche && !f.libre) z.value=f.pret?String(f.base):"";
+  /* Les photos en plus deja payees en reservant s'ajoutent (Prestige, 0 : tout est deja compris). */
+  if(!galPrep.quotaTouche && !f.libre) z.value=f.pret?String(f.base?f.base+num((galPrep.devine||{}).photosPlus):0):"";
   majQuotaNoteGal();
   majNotesLienGal();
 }
@@ -4770,6 +5042,8 @@ function majNotesLienGal(){
       :"WeTransfer ou SwissTransfer. Facultatif ici : tu peux l'ajouter ou le changer plus tard.";
   });
 }
+/* Dans le nombre saisi, les photos en plus deja payees en reservant : elles ne sont pas « offertes ». */
+const payeesGal=(v,f)=>f.base?Math.min(num(((galPrep||{}).devine||{}).photosPlus),Math.max(0,v-f.base)):0;
 function majQuotaNoteGal(){
   const el=document.getElementById("gpQuotaNote"), z=document.getElementById("gpQuota"); if(!el||!z) return;
   const f=formuleChoisieGal(), v=z.value.trim()===""?null:Number(z.value);
@@ -4782,7 +5056,8 @@ function majQuotaNoteGal(){
   else if(!f.pret) t="Choisis la formule"+(f.duo?" de chaque séance":"")+" : le nombre se remplit tout seul.";
   else if(v===null||!Number.isInteger(v)||v<0||v>GAL_QUOTA_MAX) t=`<span style="color:var(--danger)">Un nombre entier, de 0 à ${GAL_QUOTA_MAX}.</span>`;
   else if(v===0) t="0 = sans limite : ses cœurs te guident, rien ne se paie en plus."+(f.base?" (La formule en comprend "+f.base+".)":"");
-  else if(f.base && v>f.base) t=`<b style="color:var(--ok)">${v-f.base} offerte${v-f.base>1?"s":""}</b> en plus de la formule (${f.base}) : elle verra « dont ${v-f.base} offerte${v-f.base>1?"s":""} ».`+repartir;
+  else if(f.base && v>f.base && payeesGal(v,f)===v-f.base) t=`<b style="color:var(--ok)">${v-f.base} déjà payée${v-f.base>1?"s":""} en réservant</b>, en plus de la formule (${f.base}).`+repartir;
+  else if(f.base && v>f.base) t=(payeesGal(v,f)?`<b style="color:var(--ok)">${payeesGal(v,f)} déjà payée${payeesGal(v,f)>1?"s":""} en réservant</b>, et `:"")+`<b style="color:var(--ok)">${v-f.base-payeesGal(v,f)} offerte${v-f.base-payeesGal(v,f)>1?"s":""}</b> en plus de la formule (${f.base}) : elle verra « dont ${v-f.base-payeesGal(v,f)} offerte${v-f.base-payeesGal(v,f)>1?"s":""} ».`+repartir;
   else if(f.base && v<f.base) t="Moins que la formule, qui en comprend "+f.base+"."+repartir;
   else t=(f.base?"Ce que comprend la formule. Augmente-le pour lui offrir des photos.":"Une formule Prestige : sans limite si tu laisses 0. Tu peux aussi fixer un nombre.")+repartir;
   el.innerHTML=t;
@@ -5215,6 +5490,7 @@ async function lancerGalerie(){
          transfert:lienDe("seule"),photos:lots[0].fichiers.map(fi=>({nom:fi.name}))};
     corps.tiragesInclus=lireTiragesInclusGal();
     corps.produitsInclus=lireProduitsInclusGal();
+    corps.photosPayees=payeesGal(quota,f);
   }
   /* Les fichiers, dans l'ordre des photos que le serveur renverra, et la
      seance de chacun (pour ranger sa copie allegee). */
@@ -5901,7 +6177,7 @@ function dessinerGalerie(){
   const recues=new Set(g.recues||[]);
   const pasPretes=(g.seances||[]).filter(x=>!x.prete).map(x=>x.cle);
   const manque=seanceManquanteGal(g);
-  const offertes=(quota&&g.quotaFormule>0)?Math.max(0,quota-g.quotaFormule):0;
+  const payees=num(g.photosPayees), offertes=(quota&&g.quotaFormule>0)?Math.max(0,quota-g.quotaFormule-payees):0;
   /* Ce que Matt vient chercher ici, c'est la selection : elle passe en
      premier, le reste tient en deux lignes. */
   const court=t=>t?new Date(t).toLocaleDateString("fr-FR",{day:"numeric",month:"short"}):"";
@@ -5909,7 +6185,7 @@ function dessinerGalerie(){
     ? (g.seances||[]).map((x,i)=>g.photos.filter(p=>p.s===x.cle).length+(i?" de ":" photos de ")+x.cle).join(", ")
     : g.photos.length+" photos";
   const totalTxt=quota
-    ? `<b>${quota} retouches comprises</b>${offertes?", dont "+offertes+" offerte"+(offertes>1?"s":""):""}${duo?", pour les deux séances":""}${passees.length?" · il en reste "+quotaRestantGal(g):""}`
+    ? `<b>${quota} retouches comprises</b>${payees?", dont "+payees+" payée"+(payees>1?"s":"")+" en réservant":""}${offertes?", dont "+offertes+" offerte"+(offertes>1?"s":""):""}${duo?", pour les deux séances":""}${passees.length?" · il en reste "+quotaRestantGal(g):""}`
     : "<b>Retouches sans limite</b>";
   let h=`<h2>Galerie de ${esc(nom)}</h2>
     <div class="meta" style="margin:0 0 10px;display:flex;gap:8px;flex-wrap:wrap">${brandBadge(g.marque||"mybabyshoot")}<span class="badge ${st[1]}">${esc(st[0])}</span></div>
@@ -6721,14 +6997,17 @@ async function creerBonManuel(){
    code, elle choisit elle-meme la date de sa seance naissance sur le
    site, sans rien payer. A usage unique.
 
-   Volontairement minimal, a la demande de Matt : pas de liste d'offres,
-   pas de formule a choisir. Un nom facultatif, un bouton, le code.
+   30/12/2026 : on demande quand meme la formule. Sans elle, la seance
+   reservee avec le code arrivait sans aucune trace de ce que la cliente
+   avait choisi, et Matt devait la rechercher. « Je ne sais plus » reste
+   possible : la seance dira alors « Formule à préciser ».
    ============================================================ */
 function creerCodeResa(){
   openModal(`<h2>Code de réservation</h2>
     <p class="hint" style="margin:0 0 14px">Pour une cliente du pack grossesse + naissance : elle choisira elle-même la date de sa séance naissance sur le site, sans rien payer. Le code ne sert qu'une fois.</p>
     <div class="field"><label>Pour qui ? <span style="font-weight:400;opacity:.6">facultatif</span></label>
       <input id="resaPour" placeholder="Nom de la cliente" autocomplete="off"></div>
+    <div class="field"><label>Sa formule</label><select id="resaFormule">${optionsFormulePayee()}</select></div>
     <div id="resaZone"><button class="btn wide" id="resaGo" onclick="genererCodeResa()">Générer le code</button></div>
     <button class="btn ghost wide" style="margin-top:10px" onclick="openCodesResa()">Voir les codes en cours</button>`);
   setTimeout(()=>{ const i=document.getElementById("resaPour"); if(i) i.focus(); },60);
@@ -6739,13 +7018,22 @@ function creerCodeResa(){
    casserait l'attribut. */
 let messageResa="";
 
+/* La formule d'une seance deja payee : a choisir, ou a avouer oubliee.
+   Les noms partent tels quels sur le serveur (« Formule Confort »). */
+const optionsFormulePayee=()=>`<option value="">Choisis la formule</option>
+  <option value="Mini-shoot">Mini-shoot (sans les brutes)</option>
+  <option value="Confort">Confort</option>
+  <option value="Prestige">Prestige</option>
+  <option value="Essentielle">Essentielle (ancienne, avec les brutes)</option>
+  <option value="?">Je ne sais plus</option>`;
 async function genererCodeResa(){
+  if(!(document.getElementById("resaFormule")||{}).value){ toast("Choisis sa formule"); return; }
   const btn=document.getElementById("resaGo");
   if(btn){ btn.disabled=true; btn.textContent="Création..."; }
-  const pour=((document.getElementById("resaPour")||{}).value||"").trim();
+  const pour=((document.getElementById("resaPour")||{}).value||"").trim(), formule=(document.getElementById("resaFormule")||{}).value||"";
   try{
     const r=await fetch(CP_API,{method:"POST",headers:apiHeaders(true),
-      body:JSON.stringify({action:"resa-creer",beneficiaire:pour,seance:"naissance"})});
+      body:JSON.stringify({action:"resa-creer",beneficiaire:pour,seance:"naissance",formule:formule==="?"?"":formule})});
     if(r.status===401){ handleUnauthorized(); return; }
     const j=await r.json();
     if(!j||!j.ok) throw new Error((j&&j.error)||"");
@@ -6775,23 +7063,30 @@ async function openCodesResa(){
     const r=await fetch(CP_API+"?resas=1",{headers:apiHeaders(),cache:"no-store"});
     if(r.status===401){ handleUnauthorized(); return; }
     const j=await r.json();
-    const l=(j&&j.resas)||[];
+    const l=(j&&j.resas)||[], vieux=(j&&j.utilises)||[];
     const box=document.getElementById("resaListe");
     if(!box) return;
-    if(!l.length){
-      box.innerHTML=`<div class="empty"><div class="s">Aucun code en cours. Les codes déjà utilisés ou expirés n'apparaissent plus ici.</div></div>`;
-      return;
-    }
-    box.innerHTML=`<div style="display:flex;flex-direction:column;gap:8px">`+l.map(c=>`
-      <div class="row">
-        <div class="row-main">
+    const mot={grossesse:"grossesse",naissance:"naissance",bebe:"bébé",famille:"famille"}, le=t=>new Date(t).toLocaleDateString("fr-FR");
+    const offre=c=>{ const o=texteOffre(cleOffre(c.formule)); return etiquetteOffre(o); };
+    let h=l.length?`<div style="display:flex;flex-direction:column;gap:8px">`+l.map(c=>`
+      <div class="row" style="flex-wrap:wrap">
+        <div class="row-main" style="flex:1 1 230px">
           <div class="t" style="letter-spacing:.08em">${esc(c.code)}</div>
-          <div class="s" style="white-space:normal">${esc(c.beneficiaire||"Sans nom")} · ${esc(({grossesse:"grossesse",naissance:"naissance",bebe:"bébé",famille:"famille"})[c.seance]||"naissance")}${c.formule?" · "+esc(c.formule):""} · créé le ${new Date(c.createdAt).toLocaleDateString("fr-FR")}</div>
+          <div class="s" style="white-space:normal">${offre(c)}${esc(c.beneficiaire||"Sans nom")} · ${esc(mot[c.seance]||"naissance")} · créé le ${le(c.createdAt)}, valable jusqu'au ${le(c.expiresAt)}</div>
         </div>
-        <div class="row-end" style="display:flex;gap:6px">
+        <div class="row-end" style="display:flex;gap:6px;flex-direction:row">
           <button class="btn sm ghost" onclick="copierTexteGal(lienDuCode('${esc(c.code)}'),'Lien copié')">Copier le lien</button>
           <button class="btn sm danger" onclick="supprimerCodeResa('${esc(c.brut)}','${esc(c.code)}')">Supprimer</button></div>
-      </div>`).join("")+`</div>`;
+      </div>`).join("")+`</div>`
+      :`<div class="empty"><div class="s">Aucun code en cours.</div></div>`;
+    if(vieux.length) h+=`<div class="grouplab" style="margin-top:18px">Déjà utilisés</div><div style="display:flex;flex-direction:column;gap:8px">`+vieux.map(c=>{
+      const s=DB.seances.find(x=>x.giftCode===c.code), k=s&&s.clientId?clientById(s.clientId):null;
+      return `<div class="row"${s?` onclick="openSeance('${s.id}')"`:""}>
+        <div class="row-main">
+          <div class="t" style="letter-spacing:.08em">${esc(c.code)}</div>
+          <div class="s" style="white-space:normal">${s?offreTag(s)||offre(c):offre(c)}${esc((k&&k.name)||c.beneficiaire||"Sans nom")} · ${esc(mot[c.seance]||"naissance")}${s?" du "+esc(fmtDate(s.date)):""}<br>Créé le ${le(c.createdAt)}, utilisé le ${le(c.usedAt)}</div>
+        </div></div>`; }).join("")+`</div>`;
+    box.innerHTML=h;
   }catch(e){
     const box=document.getElementById("resaListe");
     if(box) box.innerHTML=`<div class="empty"><div class="s">Liste indisponible pour le moment. Réessaie dans un instant.</div></div>`;
@@ -6883,12 +7178,14 @@ function dessinerCadeaux(list){
     const etat=b.utilise
       ? `<span class="badge neutral">utilisé</span>`
       : (b.disabled?`<span class="badge danger">annulé</span>`:`<span class="badge ok">valable</span>`);
-    const quoi=[b.formule,SEANCE_CADEAU[b.seance]].filter(Boolean).join(" · ");
+    const quoi=SEANCE_CADEAU[b.seance]||"", o=texteOffre(paireOffre(b.formule)||cleOffre(b.formule));
+    const offreB=o.inconnue?(b.formule?esc(b.formule)+" · ":""):etiquetteOffre(o);
     return `<div class="row" data-b="mybabyshoot" onclick="openBonCadeau('${esc(b.brut||b.code)}')">
       <div class="avatar" data-b="mybabyshoot">${esc(initials(b.acheteur||"?"))}</div>
       <div class="row-main">
         <div class="t">${esc(b.acheteur||"Acheteur inconnu")} ${etat}</div>
-        <div class="s" style="font-family:ui-monospace,monospace">${esc(b.code)} · ${b.montant} €${quoi?" · "+esc(quoi):""}</div>
+        <div class="s" style="white-space:normal">${offreB}${esc(quoi)}${b.beneficiaire?" pour "+esc(b.beneficiaire):""}</div>
+        <div class="s"><span style="font-family:ui-monospace,monospace">${esc(b.code)}</span> · ${b.montant} €</div>
       </div>
       <div class="row-end" style="gap:6px">
         ${tel?`<a class="btn sm" style="padding:6px 10px" href="tel:${esc(tel)}" onclick="event.stopPropagation()">Appeler</a>`:""}
@@ -7170,7 +7467,7 @@ function ficheFil(c, seances, pays, totalDu){
       nature: appel?"appel":"seance",
       quand: fmtDate(s.date)+(s.time?" · "+s.time.replace(":","h"):""),
       titre: appel ? (s.objet||"Rendez-vous téléphonique") : (acc(s.type)||"Séance"),
-      sous: s.place?esc(s.place):"",
+      sous: offreTag(s)+(s.place?esc(s.place):""),
       etat: acc(s.status), style: SEANCE_STYLE[s.status]||"neutral",
       ouvrir: (appel?"openRdv('":"openSeance('")+s.id+"')" }) });
   });
@@ -7246,6 +7543,9 @@ function openFiche(id){
   if(c.email) h+=`<a class="btn ghost" href="mailto:${esc(c.email)}"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>Mail</a>`;
   if(c.insta) h+=`<a class="btn ghost" href="https://instagram.com/${esc(c.insta.replace('@',''))}" target="_blank" rel="noopener"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg>Insta</a>`;
   h+=`</div>`;
+
+  // l'offre choisie, tout en haut (30/12/2026)
+  h+=offresDeLaFiche(c);
 
   // bandeau date d'evenement (mariage en avant pour Maison Lumiere)
   if(c.eventDate){
@@ -7376,7 +7676,7 @@ function openFiche(id){
       seancesA.forEach(s=>{
         h+=`<div class="relation" onclick="openSeance('${s.id}')">
           <div class="ri"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 9h16M9 3v4M15 3v4"/></svg></div>
-          <div class="rt"><div class="a">${esc(acc(s.type)||"Séance")}</div><div class="b">${fmtDate(s.date)}${s.time?" \u00b7 "+s.time.replace(":","h"):""}</div></div>
+          <div class="rt"><div class="a">${esc(acc(s.type)||"Séance")}</div><div class="b">${offreTag(s)}${fmtDate(s.date)}${s.time?" \u00b7 "+s.time.replace(":","h"):""}</div></div>
           <span class="badge ${SEANCE_STYLE[s.status]||"neutral"}">${esc(acc(s.status))}</span>
         </div>`;
       });
@@ -7831,6 +8131,7 @@ function openSeanceEdit(id,clientId){
       </div>
     </div>
     <div class="field"><label>Type de séance</label><select id="sType"></select></div>
+    <div class="field" id="sFormuleWrap" data-pack="${s&&estPackOffre(s)?1:""}"><label>Formule</label><select id="sFormule">${optionsOffre(s?(offreDe(s)||{}).cle:"")}</select></div>
     <div class="field two"><label>Date & heure</label>
       <input id="sDate" type="date" value="${s?s.date:todayStr()}">
       <input id="sTime" type="time" value="${s?s.time||"":""}">
@@ -7877,6 +8178,9 @@ function setSeanceTime(t){
    heure inhabituelle ne laisse pas un creneau ouvert sans qu'on le voie. */
 function majInfoCreneau(){
   const wrap=document.getElementById("sSlotWrap"); if(!wrap) return;
+  /* La formule : Mybabyshoot seulement. Un pack en a deux, elles se changent depuis la seance. */
+  const fw=document.getElementById("sFormuleWrap");
+  if(fw) fw.style.display=editBrandTmp==="mybabyshoot"&&!fw.dataset.pack?"":"none";
   const info=document.getElementById("sSlotInfo");
   if(editBrandTmp!=="mybabyshoot"){ wrap.style.display="none"; return; }
   wrap.style.display="block";
@@ -7901,6 +8205,9 @@ function saveSeance(id){
     notes:document.getElementById("sNotes").value.trim()
   };
   if(!data.date){ toast("Choisis une date"); return; }
+  /* La formule n'est ecrite que si elle change : sinon elle reste lue la ou elle est. */
+  const fw=document.getElementById("sFormuleWrap"), fc=(document.getElementById("sFormule")||{}).value||"";
+  if(fc&&fw&&!fw.dataset.pack&&editBrandTmp==="mybabyshoot"&&fc!==(s?(offreDe(s)||{}).cle:"")){ data.formule=fc; data.formuleLe=Date.now(); }
   // "Créer une nouvelle fiche client" : on fabrique la fiche puis on y
   // rattache la seance, pour n'avoir qu'une saisie a faire.
   if(data.clientId==="__new"){
@@ -7932,6 +8239,7 @@ function openSeance(id){
   const c=s.clientId?clientById(s.clientId):null;
   let h=`<h2>${esc(acc(s.type)||"Séance")}</h2>
     <div class="meta" style="margin:0 0 14px;display:flex;gap:8px;flex-wrap:wrap">${brandBadge(s.brand)}<span class="badge ${SEANCE_STYLE[s.status]||"neutral"}">${esc(acc(s.status))}</span></div>
+    ${blocOffre(s)}
     <div class="card">`;
   h+=kv("Quand",`${fmtDate(s.date)}${s.time?" à "+s.time.replace(":","h"):""}`);
   if(c) h+=kv("Client",`<a onclick="closeModal();openFiche('${c.id}')" style="cursor:pointer">${esc(c.name)}</a>`);
@@ -7951,7 +8259,7 @@ function openSeance(id){
     <div style="margin-top:14px">${gcalButton({
       title:(acc(s.type)||"Séance")+(c?" "+c.name:""),
       dateISO:s.date, time:s.time||"", durationMin:120,
-      location:s.place||"", details:c&&c.tel?"Tel : "+c.tel:""
+      location:s.place||"", details:[offreDe(s)&&!offreDe(s).inconnue?"Formule : "+offreDe(s).nom:"",c&&c.tel?"Tel : "+c.tel:""].filter(Boolean).join(" . ")
     },"Ajouter à Google Agenda")}</div>
     ${s.brand==="mybabyshoot"&&s.type!=="Indispo"?`<button class="btn wide" style="margin-top:6px" onclick="openMove('${id}')">Déplacer le créneau</button>`:""}
     ${s.brand==="mybabyshoot"&&s.type!=="Indispo"?blocFactureSolde(s):""}
@@ -7972,7 +8280,7 @@ function openMove(id){
   const c=s.clientId?clientById(s.clientId):null;
   const slots=["10:30","14:30","18:00"];
   let h=`<h2>Déplacer le créneau</h2>
-    <p class="hint" style="margin:0 0 12px">${esc(acc(s.type)||"Séance")}${c?" . "+esc(c.name):""}. La disponibilité en ligne se met à jour toute seule.</p>
+    <p class="hint" style="margin:0 0 12px">${offreTag(s)}${esc(acc(s.type)||"Séance")}${c?" . "+esc(c.name):""}. La disponibilité en ligne se met à jour toute seule.</p>
     <div class="field"><label>Nouvelle date</label><input id="mvDate" type="date" value="${s.date}"></div>
     <div class="field"><label>Nouveau créneau</label><select id="mvSlot">${slots.map(t=>`<option value="${t}" ${(s.time||"")===t?"selected":""}>${t.replace(":","h")}</option>`).join("")}</select></div>
     <button class="btn wide" onclick="saveMove('${id}')">Déplacer</button>`;
@@ -8275,7 +8583,7 @@ function renderGrilleAgenda(){
     const ty=(!jourSeul&&p.fin-p.deb<60)?"":[acc(s.type)||"", jourSeul?(BRANDS[s.brand]?.name||""):"", jourSeul&&s.place?s.place:""].filter(Boolean).join(" · ");
     const st=jourSeul&&s.status&&s.status!=="A venir"?`<span class="badge ${SEANCE_STYLE[s.status]||"neutral"} st">${esc(acc(s.status))}</span>`:"";
     return `<button class="ag-b" data-b="${s.brand}" style="top:${top};height:${haut};${larg}" onclick="event.stopPropagation();ouvrirDepuisAgenda('${s.id}')" title="${esc(hhmmAgenda(p.deb)+" "+(c?c.name:nomDe(s)))}">
-      <span class="h">${jourSeul?hhmmAgenda(p.deb)+" à "+hhmmAgenda(p.fin):hhmmAgenda(p.deb)}</span><span class="nm">${esc(nomDe(s))}</span>${ty?`<span class="ty">${esc(ty)}</span>`:""}${st}</button>`;
+      <span class="h">${jourSeul?hhmmAgenda(p.deb)+" à "+hhmmAgenda(p.fin):hhmmAgenda(p.deb)}</span><span class="nm">${esc(nomDe(s))}</span>${!jourSeul&&p.fin-p.deb<60?"":offreTag(s)}${ty?`<span class="ty">${esc(ty)}</span>`:""}${st}</button>`;
   };
 
   // l'en-tete : la periode, les fleches, « Aujourd'hui »
@@ -8305,7 +8613,7 @@ function renderGrilleAgenda(){
   if(jours.some(d=>sansHeure(d).length||bloqueJour(d))){
     h+=`<div class="ag-tout"><span class="ag-tl">journée</span>`+jours.map(d=>{
       const items=blocs[d].filter(b=>!b.time).map(b=>`<button class="ag-b blk tout" onclick="event.stopPropagation();openBlockEdit('${b.id}',1)"><span class="nm">Bloqué</span>${jourSeul&&b.notes?`<span class="ty">${esc(b.notes)}</span>`:""}</button>`)
-        .concat(sansHeure(d).map(s=>`<button class="ag-b tout" data-b="${s.brand}" onclick="event.stopPropagation();ouvrirDepuisAgenda('${s.id}')"><span class="nm">${esc(nomDe(s))}</span>${jourSeul&&s.type?`<span class="ty">${esc(acc(s.type))}</span>`:""}</button>`));
+        .concat(sansHeure(d).map(s=>`<button class="ag-b tout" data-b="${s.brand}" onclick="event.stopPropagation();ouvrirDepuisAgenda('${s.id}')"><span class="nm">${esc(nomDe(s))}</span>${jourSeul?offreTag(s):""}${jourSeul&&s.type?`<span class="ty">${esc(acc(s.type))}</span>`:""}</button>`));
       return `<div class="ag-tc${bloqueJour(d)?" bloque":""}">${items.join("")}</div>`; }).join("")+`</div>`;
   }
   // la grille des heures
@@ -8690,7 +8998,7 @@ function confirmerAnnulation(id){
   let h=`<h2>Annuler la séance ?</h2>
     <div class="card" style="padding:12px 14px;margin-bottom:12px">
       <div style="font-weight:600">${esc(c?c.name:"Sans client")}</div>
-      <div style="font-size:13.5px;color:var(--ink-2);margin-top:2px">${esc(acc(s.type)||"Séance")} · ${fmtDate(s.date)}${s.time?" à "+s.time.replace(":","h"):""}</div>
+      <div style="font-size:13.5px;color:var(--ink-2);margin-top:2px">${offreTag(s)}${esc(acc(s.type)||"Séance")} · ${fmtDate(s.date)}${s.time?" à "+s.time.replace(":","h"):""}</div>
     </div>
     <p style="font-size:13.5px;color:var(--ink-2);line-height:1.5;margin:0 0 12px">Le créneau redevient libre sur le site tout de suite. ${c?"La fiche de "+esc(prenomDe(c.name))+" reste":"La séance reste visible"}, marquée « Annulée », avec son historique et ses paiements.</p>`;
   if(p&&partage){
@@ -8784,7 +9092,7 @@ function renderPaiements(){
         <div class="avatar" data-b="${p.brand}">${esc(initials(c?c.name:p.label||"?"))}</div>
         <div class="row-main">
           <div class="t">${esc(c?c.name:p.label||"Prestation")}</div>
-          <div class="s">${esc(p.label||(c?"":"Sans client"))}${p.date?" \u00b7 "+fmtDateShort(p.date):""}</div>
+          <div class="s">${offreTagPaiement(p)}${esc(p.label||(c?"":"Sans client"))}${p.date?" \u00b7 "+fmtDateShort(p.date):""}</div>
         </div>
         <div class="row-end"><span class="badge ${PAY_STYLE[p.statut]||"neutral"}">${esc(acc(p.statut))}</span><span style="font-weight:600;font-size:13px">${euros(a)} / ${euros(t)}</span></div>
       </div>
@@ -8883,7 +9191,7 @@ function renderDossiersPaiement(pays){
       detail='<div class="doss-detail">'+d.lignes.map(function(p){
         const r=resteDu(p);
         return '<div class="doss-l" onclick="event.stopPropagation();openPayEdit(\''+p.id+'\')">'
-          +'<span class="a">'+esc(p.label||"Paiement")+(p.date?" · "+fmtDateShort(p.date):"")+'</span>'
+          +'<span class="a">'+offreTagPaiement(p)+esc(p.label||"Paiement")+(p.date?" · "+fmtDateShort(p.date):"")+'</span>'
           +'<span class="m"'+(r>0?' style="color:var(--warn)"':'')+'>'+(r>0?euros(r)+" dû":euros(num(p.total)))+'</span>'
           +'<span class="badge '+(PAY_STYLE[p.statut]||"neutral")+'">'+esc(acc(p.statut))+'</span>'
           +'</div>';
@@ -8893,7 +9201,7 @@ function renderDossiersPaiement(pays){
     return '<div class="doss" data-b="'+esc(d.brand||"")+'">'
       +'<div class="doss-h" onclick="'+ouvrir+'">'
         +'<div class="avatar" data-b="'+esc(d.brand||"")+'">'+esc(initials(d.nom))+'</div>'
-        +'<div class="tx"><b>'+esc(d.nom)+'</b><span>'+esc(sous)+'</span></div>'
+        +'<div class="tx"><b>'+esc(d.nom)+'</b><span>'+(d.lignes.length>1?"":offreTagPaiement(d.lignes[0]))+esc(sous)+'</span></div>'
         +'<span class="badge '+style+'">'+etat+'</span>'
       +'</div>'
       +'<div class="doss-jauge"><i style="width:'+pct+'%"></i></div>'
@@ -9236,13 +9544,8 @@ function openLienResa(){
     <label style="display:flex;gap:9px;align-items:center;font-size:14px;font-weight:600;margin:0 0 10px;cursor:pointer">
       <input type="checkbox" id="lrPaye" onchange="basculerPayeResa()" style="width:auto"> Séance déjà payée (rien à régler)</label>
     <div id="lrPayeBloc" style="display:none">
-      <div class="field"><label>Formule déjà payée <span style="font-weight:400;opacity:.6">facultatif</span></label>
-        <select id="lrPayeFormule" onchange="majLienResa()">
-          <option value="">Sans préciser</option>
-          <option value="Mini-shoot">Mini-shoot (sans les brutes)</option>
-          <option value="Confort">Confort</option>
-          <option value="Prestige">Prestige</option>
-          <option value="Essentielle">Essentielle (ancienne, avec les brutes)</option></select></div>
+      <div class="field"><label>Formule déjà payée</label>
+        <select id="lrPayeFormule" onchange="majLienResa()">${optionsFormulePayee()}</select></div>
       <div class="field"><label>Son prénom (facultatif)</label><input id="lrPayePrenom" autocomplete="off" placeholder="Julie" oninput="majLienResa()"></div>
       <button class="btn wide" id="lrPayeCreer" onclick="creerLienPaye()">Créer le lien sans paiement</button>
       <div style="font-size:12px;color:var(--ink-3);line-height:1.5;margin:6px 0 14px">Elle choisit sa date et son heure sur le site, sans rien payer. Le lien ne sert qu'une fois et reste valable 12 mois. Aucune recette n'est comptée : la séance a déjà été encaissée.</div>
@@ -9291,11 +9594,13 @@ function basculerPayeResa(){
 }
 async function creerLienPaye(){
   if(!CLOUD){ alert("Disponible seulement en ligne : le lien est gardé sur le serveur."); return; }
+  const fp=document.getElementById("lrPayeFormule").value;
+  if(!fp){ toast("Choisis la formule déjà payée"); return; }
   const b=document.getElementById("lrPayeCreer"); b.disabled=true; b.textContent="Création...";
   const sig=signaturePayeResa();
   try{
     const r=await fetch(CP_API,{method:"POST",headers:apiHeaders(true),body:JSON.stringify({ action:"resa-creer",
-      seance:document.getElementById("lrSeance").value, formule:document.getElementById("lrPayeFormule").value,
+      seance:document.getElementById("lrSeance").value, formule:fp==="?"?"":fp,
       beneficiaire:document.getElementById("lrPayePrenom").value.trim(), note:"Lien de réservation, séance déjà payée" })});
     if(r.status===401){ handleUnauthorized(); return; }
     const j=await r.json();
@@ -9451,7 +9756,7 @@ function majLienResa(premier){
   let msgPaye="";
   if(paye){
     const mot={grossesse:"grossesse",naissance:"naissance / bébé",bebe:"bébé"}[seance]||"naissance";
-    const f=document.getElementById("lrPayeFormule").value;
+    const f=document.getElementById("lrPayeFormule").value.replace("?","");
     pret=!!(lrPayeLien && lrPayeLien.sig===signaturePayeResa());
     lien=pret?lrPayeLien.lien:"[le lien apparaît dès que tu as créé le lien sans paiement]";
     titre="Séance "+mot+(f?", formule "+f:"")+" : déjà payée";

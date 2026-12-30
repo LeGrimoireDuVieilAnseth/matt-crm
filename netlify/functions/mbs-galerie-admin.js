@@ -173,7 +173,7 @@ export default async (request) => {
       email: client.email || "", formule: String(corps.formule || ""), seance: corps.seance,
       formules: corps.formules, quota: corps.quota, marque,
       transfert: corps.transfert, transferts: corps.transferts, photos: corps.photos,
-      tiragesInclus: corps.tiragesInclus, produitsInclus: corps.produitsInclus
+      tiragesInclus: corps.tiragesInclus, produitsInclus: corps.produitsInclus, photosPayees: corps.photosPayees
     });
     if (r.erreur) return json({ ok: false, error: r.erreur }, 400);
     return json({ ok: true, jeton: r.galerie.jeton, photos: r.galerie.photos,

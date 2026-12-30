@@ -75,21 +75,28 @@ export default async (request) => {
       return json({ ok: true, cadeaux });
     }
     /* Les codes de reservation ENCORE utilisables : ni utilises, ni
-       expires, ni supprimes. Les autres ne peuvent plus rien ouvrir. */
+       expires, ni supprimes. Et, a part, les derniers deja utilises
+       (30/12/2026) : Matt cherchait quand un code avait ete cree, et pour
+       quelle formule, alors qu'il avait disparu de la liste. */
     if (url.searchParams.get("resas")) {
       let idx = [];
       try { idx = (await store.get("resas", { type: "json" })) || []; } catch (e) {}
-      const now = Date.now(), resas = [];
+      const now = Date.now(), resas = [], utilises = [];
       for (const g of idx.slice(0, 200)) {
         let c = null;
         try { c = await store.get("c-" + g.code, { type: "json" }); } catch (e) {}
-        if (!c || c.kind !== "reservation" || c.usedAt || c.disabled) continue;
+        if (!c || c.kind !== "reservation" || c.disabled) continue;
+        if (c.usedAt) {
+          if (utilises.length < 30) utilises.push({ code: prettyGift(g.code), beneficiaire: c.beneficiaire || "",
+            seance: c.seance || "naissance", formule: c.formule || "", createdAt: c.createdAt, usedAt: c.usedAt });
+          continue;
+        }
         if (c.expiresAt && now > c.expiresAt) continue;
         resas.push({ code: prettyGift(g.code), brut: g.code, beneficiaire: c.beneficiaire || "",
                      seance: c.seance || "naissance", formule: c.formule || "",
                      createdAt: c.createdAt, expiresAt: c.expiresAt });
       }
-      return json({ ok: true, resas });
+      return json({ ok: true, resas, utilises });
     }
     // De quoi remplir le menu du CRM sans y recopier les prix.
     if (url.searchParams.get("offres")) {

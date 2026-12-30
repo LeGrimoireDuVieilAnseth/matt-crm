@@ -6,7 +6,7 @@
 //     (choix de Matt), et la reservation s'enregistre une fois ce paiement confirme (`supplement`).
 // La fonction vivait dans mbs-checkout.js (confirmerSansPaiement) : elle est ici pour que les deux chemins
 // enregistrent exactement la meme chose.
-import { loadData, pruneLocks, typeLabelFr, typeLabelCliente, tachePhotosNoel, lignesSupplements, nomSupplements, uid, BRAND, PLACE } from "./mbs-lib.mjs";
+import { loadData, pruneLocks, typeLabelFr, typeLabelCliente, tachePhotosNoel, lignesSupplements, nomSupplements, champsFormuleNom, uid, BRAND, PLACE } from "./mbs-lib.mjs";
 import { couponStore, consumeCoupon, prettyGift } from "./mbs-coupons.mjs";
 import { notifyAll } from "./push-lib.mjs";
 import { sendMail } from "./mbs-mail.mjs";
@@ -31,6 +31,8 @@ export async function confirmerReservationBon({ store, lockId, now, md, suppleme
   const email = (md.email || "").trim();
   const tel   = (md.tel || "").trim();
   const sup   = supplement ? Number(supplement.montant) || 0 : 0;
+  /* Un code de reservation (seance deja payee) n'est pas un bon cadeau : voir plus bas. */
+  const estResa = md.kind === "reservation";
 
   let client = data.clients.find(c =>
     c.brand === BRAND &&
@@ -40,7 +42,7 @@ export async function confirmerReservationBon({ store, lockId, now, md, suppleme
   if (!client) {
     client = {
       id: uid(), brand: BRAND, name, status: "Confirme", type: typeLbl,
-      tel, email, insta: "", source: "Bon cadeau",
+      tel, email, insta: "", source: estResa ? "Code de réservation" : "Bon cadeau",
       notes: "", fromSite: true, createdAt: now
     };
     data.clients.push(client);
@@ -67,7 +69,6 @@ export async function confirmerReservationBon({ store, lockId, now, md, suppleme
      reglement fait autrement). La fiche, la notification et le mail ne
      parlent donc plus de « seconde séance du pack », mais d'une seance deja
      reglee, ce qui est vrai dans les deux cas. */
-  const estResa = md.kind === "reservation";
   const detail = estResa
     ? "Code de réservation " + prettyGift(md.coupon) + "."
     : "Bon cadeau " + prettyGift(md.coupon) + " (-" + md.remise + " €, séance " + md.totalPlein + " €).";
@@ -88,6 +89,7 @@ export async function confirmerReservationBon({ store, lockId, now, md, suppleme
     id: uid(), clientId: client.id, brand: BRAND, type: typeLbl,
     date: md.date, time: md.time, place: PLACE, status: "A venir",
     ...(miniBon ? { duree: 45 } : {}),
+    ...champsFormuleNom(md.formule, md.type),
     notes: estResa
       /* « Formule X » : la galerie du CRM relit ce mot pour proposer la
          bonne formule (et rappeler si les photos brutes sont comprises). */
@@ -153,7 +155,7 @@ export async function confirmerReservationBon({ store, lockId, now, md, suppleme
   try {
     await notifyAll(
       estResa ? "Séance déjà réglée : date choisie" : "Nouvelle réservation (bon cadeau)",
-      name + " · " + typeLbl + " le " + frDate(md.date) + " à " + md.time + " · "
+      name + " · " + typeLbl + (nomFormule ? " en " + nomFormule : "") + " le " + frDate(md.date) + " à " + md.time + " · "
         + (sup ? nomSup.toLowerCase() + " : " + sup + " € réglés" : "rien à encaisser"),
       "/"
     );

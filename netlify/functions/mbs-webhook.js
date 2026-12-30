@@ -4,7 +4,7 @@
 // confirmee dans le CRM (client + seance + paiement, brand "mybabyshoot"),
 // libere le verrou, notifie Matt et envoie l'email de confirmation au client.
 import Stripe from "stripe";
-import { crmStore, loadData, pruneLocks, uid, typeLabelFr, typeLabelCliente, PLACE, BRAND, dimancheDecembre, quiOccupeDimanche, lignesSupplements, nomSupplements, NOM_GAMME, PRECISION_GAMME } from "../mbs-lib.mjs";
+import { crmStore, loadData, pruneLocks, uid, typeLabelFr, typeLabelCliente, PLACE, BRAND, dimancheDecembre, quiOccupeDimanche, lignesSupplements, nomSupplements, NOM_GAMME, PRECISION_GAMME, champsFormule } from "../mbs-lib.mjs";
 import { confirmerReservationBon } from "../mbs-resa-bon.mjs";
 import { marqueDe } from "../marques.mjs";
 import { FORMATION, codePourVente, enregistrerVente, afficherCode } from "../mlp-formation.mjs";
@@ -1165,14 +1165,20 @@ export default async (request) => {
   /* Paye en entier : en 3 fois (integral), ou d'un coup quand l'acompte
      couvre deja tout (le mini-shoot du dimanche). Rien a reclamer le jour J. */
   const toutRegle = md.integral === "1" || (total > 0 && acompte >= total);
+  /* Les photos retouchees en plus prises en reservant (30/12/2026) : comptees
+     dans le total et sur la facture, mais la fiche n'en disait rien. */
+  const photosPlus = parseInt(md.photos, 10) || 0;
   data.seances.push({
     id: uid(), clientId: client.id, brand: BRAND, type: typeLbl,
     date, time, place: md.lieuExt || PLACE, status: "A venir",
     /* Une seance plus courte que les deux heures habituelles : l'agenda du
        site en tient compte pour les creneaux voisins (miniOccupe). */
     ...(md.gamme === "mini" ? { duree: 45 } : {}),
+    ...champsFormule(md),
+    ...(photosPlus > 0 ? { photosPlus } : {}),
     notes: (dejaPrise ? "CRÉNEAU EN DOUBLE : " + autreNom + " a déjà ce créneau. À déplacer, l'une ou l'autre. " : "")
       + "Réservation en ligne. " + (duoTexte ? duoTexte + " " : "") + (formuleTexte ? formuleTexte + " " : "")
+      + (photosPlus > 0 ? "En plus de la formule : " + photosPlus + " photo" + (photosPlus > 1 ? "s retouchées" : " retouchée") + ", comprise" + (photosPlus > 1 ? "s" : "") + " dans le total. " : "")
       + (md.noel ? "Prix de Noël : -" + md.noel + " € déjà déduits. " : "")
       + (md.noelPack ? "Pack aux prix de Noël (100 € de moins par séance). " : "")
       + (Number(md.jumeaux) > 0 ? "JUMEAUX : supplément de " + md.jumeaux + " € compris dans le total" + (toutRegle ? ", déjà réglé. " : ", à régler avec le solde. ") : "")
@@ -1307,7 +1313,9 @@ export default async (request) => {
   try {
     await notifyAll(
       "Nouvelle réservation Mybabyshoot",
-      name + " · " + typeLbl + " le " + frDate(date) + " à " + time + " · acompte " + acompte + " €"
+      name + " · " + typeLbl + (duoTexte ? " (" + NOM_GAMME[paire[0]] + " + " + NOM_GAMME[paire[1]] + ")"
+          : NOM_GAMME[md.gamme] ? " en " + NOM_GAMME[md.gamme] : "")
+        + " le " + frDate(date) + " à " + time + " · acompte " + acompte + " €"
         + (Number(md.jumeaux) > 0 ? " · JUMEAUX" : "") + (md.lieuExt ? " · EXTÉRIEUR " + md.lieuExt : ""),
       "/"
     );

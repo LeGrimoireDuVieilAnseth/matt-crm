@@ -144,6 +144,27 @@ export const PRECISION_GAMME = {
   minishoot: "5 photos retouchées, SANS les photos brutes",
   essentielle: "ancienne formule : 5 photos retouchées + les photos brutes"
 };
+/* 30/12/2026 (Matt : « c'est galère de voir l'offre qu'ils ont choisie ») : la
+   formule se range aussi dans un champ de la seance, pas seulement dans ses
+   notes. Le CRM l'affiche en etiquette partout (offreDe dans index.html).
+   Les cles sont celles des galeries : "mini" est le Mini-shoot d'aujourd'hui,
+   "noel" l'ancien mini-shoot special Noel (la gamme "mini" du site). */
+const CLE_OFFRE = { minishoot: "mini", essentielle: "essentielle", confort: "confort", prestige: "prestige", mini: "noel" };
+export function champsFormule({ type, gamme, duo }) {
+  if (type === "duo") {
+    const [g, n] = String(duo || "").split("+").map(x => CLE_OFFRE[x]);
+    return g && n ? { formules: { grossesse: g, naissance: n } } : {};
+  }
+  return CLE_OFFRE[gamme] ? { formule: CLE_OFFRE[gamme] } : {};
+}
+/* Le meme champ, depuis le NOM porte par un bon cadeau ou un code :
+   « Confort », « Pack 2 séances . Confort puis Prestige », « Duo Essentiel ». */
+export function champsFormuleNom(nom, type) {
+  const cles = (String(nom || "").match(/mini-shoot sp[ée]cial no[ëe]l|mini-shoot|essentiel(?:le)?|confort|prestige/gi) || [])
+    .map(m => /^mini.*no/i.test(m) ? "noel" : /^mini/i.test(m) ? "mini" : /^ess/i.test(m) ? "essentielle" : m.toLowerCase());
+  if (!cles.length) return {};
+  return type === "duo" ? { formules: { grossesse: cles[0], naissance: cles[1] || cles[0] } } : { formule: cles[0] };
+}
 export function prixPaireDuo(grossesse, naissance, { noel = false, grille = grilleDuJour() } = {}){
   const a = tarifSeance(grossesse, "grossesse", grille);
   const b = tarifSeance(naissance, "naissance", grille);

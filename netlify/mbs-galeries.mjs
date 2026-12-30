@@ -156,7 +156,7 @@ export function estExpiree(g, now = Date.now()) {
    suffire a la creation : l'autre s'ajoute plus tard (ajouterSeance).
    quota : le total de retouches comprises, s'il differe des formules. */
 export async function creerGalerie(store, { clientId, prenom, nom, email, formule, formules, quota, seance,
-                                             transfert, transferts, photos, marque, tiragesInclus, produitsInclus, now = Date.now() }) {
+                                             transfert, transferts, photos, marque, tiragesInclus, produitsInclus, photosPayees, now = Date.now() }) {
   const duo = formule === "duo", libre = formule === FORMULE_LIBRE;
   let fs = null;
   if (duo) {
@@ -191,6 +191,9 @@ export async function creerGalerie(store, { clientId, prenom, nom, email, formul
     marque: MARQUES_GALERIE.includes(marque) ? marque : "mybabyshoot",
     prenom: propre(prenom, 40), nom: propre(nom, 80), email: propre(email, 120),
     formule, quota: saisi == null ? base : saisi, quotaFormule: base,
+    /* Les photos en plus deja payees en reservant (30/12/2026) : dans le
+       total, mais pas « offertes ». Jamais plus que ce qui depasse la formule. */
+    photosPayees: base > 0 && saisi > base ? Math.min(Math.max(parseInt(photosPayees, 10) || 0, 0), saisi - base) : 0,
     seance: duo ? "duo" : (propre(seance, 20) || ""),
     transfert: duo ? "" : lienValide(transfert), retouches: "",
     photos: liste.map((p, i) => duo ? { id: idDe(i), nom: nomDePhoto(p && p.nom), s: p.seance }
@@ -492,8 +495,8 @@ export function vuePublique(g) {
   const recues = new Set(g.recues || []);
   const retouchees = new Set(retoucheesVisibles(g));
   const enPlus = (g.bonus || []).filter(b => retouchees.has(b.id)).map(b => ({ id: b.id, nom: b.nom, r: g.retouchees[b.id].r || 0, bonus: true, de: b.de, ...(b.s ? { s: b.s } : {}) }));
-  /* Les photos offertes par Matt : ce qui depasse les formules. */
-  const offertes = (g.quota && g.quotaFormule > 0) ? Math.max(0, g.quota - g.quotaFormule) : 0;
+  /* Les photos offertes par Matt : ce qui depasse les formules, moins celles deja payees. */
+  const offertes = (g.quota && g.quotaFormule > 0) ? Math.max(0, g.quota - g.quotaFormule - (g.photosPayees || 0)) : 0;
   return {
     jeton: g.jeton, prenom: g.prenom, marque: g.marque || "mybabyshoot", formule: g.formule, nomFormule: nomFormuleDe(g),
     quota: g.quota, quotaRestant: quotaRestant(g), offertes, seance: g.seance,
